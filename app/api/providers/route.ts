@@ -1,7 +1,6 @@
 import {bodyOf,providerBody,badBody} from "@/lib/security/body";
 import { NextResponse } from "next/server";
 import { createProvider, listProviders, ProviderApiError } from "@/lib/providers/service";
-import type { ProviderInput } from "@/lib/providers/types";
 
 export const runtime = "nodejs";
 

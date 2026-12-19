@@ -1,3 +1,4 @@
 @echo off
-cd /d D:\coding\agent\AgentHub
-npm run dev > dev.log 2> dev.err.log
+setlocal
+cd /d "%~dp0"
+node scripts/orbit-start.mjs --dev

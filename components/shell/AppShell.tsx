@@ -1,7 +1,7 @@
 "use client";
 import {saveWithConfirmation} from "@/components/confirmExecutor";
 
-import { useCallback, useEffect, useState } from "react";
+import { useRef, useEffect, useState } from "react";
 import { OrbitPanel } from "./OrbitPanel";
 import { Composer } from "@/components/chat/Composer";
 import { MessageStream } from "@/components/chat/MessageStream";
@@ -25,7 +25,23 @@ import type { SkillDraft } from "@/lib/skills/skill-creator/types";
 export function AppShell() {
   const [view, setView] = useState<ConversationView>("new-single");
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [activeConversationId, selectId] = useState<string | null>(null);
+  const activeId = useRef<string|null>(null);
+  const messageRequest = useRef(0);
+  const listRequest = useRef(0);
+  function setActiveConversationId(id:string|null){
+    if(activeId.current!==id){
+      activeId.current=id;
+      messageRequest.current++;
+      setRoster([]);
+      setPendingInteractions([]);
+      setMessages([]);
+      setIsLoadingMore(false);
+      setAgentCreatorPreview({draft:null,status:null});
+      setSkillCreatorPreview({draft:null,status:null});
+    }
+    selectId(id);
+  }
   const [messages, setMessages] = useState<MockMessage[]>([]);
   const [hasMoreMessages, setHasMoreMessages] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -265,8 +281,8 @@ export function AppShell() {
     return () => events.close();
   }, [activeConversationId]);
 
-  async function loadConversations(selectFirst = false) {
-    setIsLoading(true);
+  async function loadConversations() {
+    const ticket=++listRequest.current;
     setError(null);
 
     try {
@@ -277,21 +293,20 @@ export function AppShell() {
         throw new Error(payload.error ?? "加载会话失败。");
       }
 
+      if(ticket!==listRequest.current) return;
       const nextConversations = payload.conversations ?? [];
       setConversations(nextConversations);
-
-      if (selectFirst && nextConversations[0]) {
-        setActiveConversationId(nextConversations[0].id);
-        setView("single");
-      }
     } catch (loadError) {
+      if(ticket!==listRequest.current) return;
       setError(loadError instanceof Error ? loadError.message : "加载会话失败。");
     } finally {
-      setIsLoading(false);
+      if(ticket===listRequest.current) setIsLoading(false);
     }
   }
 
   async function loadMessages(conversationId: string) {
+    if(activeId.current!==conversationId) return;
+    const ticket=++messageRequest.current;
     setError(null);
     setHasMoreMessages(true);
 
@@ -307,9 +322,11 @@ export function AppShell() {
         throw new Error(payload.error ?? "加载消息失败。");
       }
 
+      if(ticket!==messageRequest.current) return;
       setMessages(payload.messages ?? []);
       setHasMoreMessages(payload.hasMore ?? false);
     } catch (loadError) {
+      if(activeId.current!==conversationId) return;
       setError(loadError instanceof Error ? loadError.message : "加载消息失败。");
     }
   }
@@ -338,12 +355,14 @@ export function AppShell() {
       }
 
       const olderMessages = payload.messages ?? [];
-      setMessages((current) => [...olderMessages, ...current]);
+      if(activeId.current!==conversationId) return;
+      setMessages((current) => current[0]?.id===beforeId ? [...olderMessages,...current] : current);
       setHasMoreMessages(payload.hasMore ?? false);
     } catch (loadError) {
+      if(activeId.current!==conversationId) return;
       setError(loadError instanceof Error ? loadError.message : "加载更多消息失败。");
     } finally {
-      setIsLoadingMore(false);
+      if(activeId.current===conversationId) setIsLoadingMore(false);
     }
   }
 
@@ -356,8 +375,9 @@ export function AppShell() {
         throw new Error(payload.error ?? "加载交互请求失败。");
       }
 
-      setPendingInteractions(payload.interactions ?? []);
+      if(activeId.current===conversationId) setPendingInteractions(payload.interactions ?? []);
     } catch (loadError) {
+      if(activeId.current!==conversationId) return;
       setError(loadError instanceof Error ? loadError.message : "加载交互请求失败。");
     }
   }
@@ -371,8 +391,9 @@ export function AppShell() {
         throw new Error(payload.error ?? "加载群聊成员失败。");
       }
 
-      setRoster(payload.roster ?? []);
+      if(activeId.current===conversationId) setRoster(payload.roster ?? []);
     } catch (loadError) {
+      if(activeId.current!==conversationId) return;
       setError(loadError instanceof Error ? loadError.message : "加载群聊成员失败。");
     }
   }
@@ -384,6 +405,7 @@ export function AppShell() {
         session?: { state: string; draft: Partial<AgentDraft> | null } | null;
         error?: string;
       };
+      if(activeId.current!==conversationId) return;
       if (!response.ok || !payload.session) {
         setAgentCreatorPreview({ draft: null, status: null });
         return;
@@ -394,6 +416,7 @@ export function AppShell() {
         ""
       );
     } catch {
+      if(activeId.current!==conversationId) return;
       setAgentCreatorPreview({ draft: null, status: null });
     }
   }
@@ -405,6 +428,7 @@ export function AppShell() {
         session?: { state: string; draft: Partial<SkillDraft> | null } | null;
         error?: string;
       };
+      if(activeId.current!==conversationId) return;
       if (!response.ok || !payload.session) {
         setSkillCreatorPreview({ draft: null, status: null });
         return;
@@ -415,6 +439,7 @@ export function AppShell() {
         ""
       );
     } catch {
+      if(activeId.current!==conversationId) return;
       setSkillCreatorPreview({ draft: null, status: null });
     }
   }
@@ -598,6 +623,7 @@ export function AppShell() {
           throw new Error(payload.error ?? "创建会话失败。");
         }
 
+        if(activeId.current!==activeConversationId) return false;
         conversationId = payload.conversation.id;
         setActiveConversationId(conversationId);
         setDraftWorkspacePath(payload.conversation.workspacePath);
@@ -623,6 +649,8 @@ export function AppShell() {
         payload.conversation!,
         ...current.filter((conversation) => conversation.id !== payload.conversation!.id)
       ]);
+      if(activeId.current!==conversationId) return true;
+      messageRequest.current++;
       setMessages(payload.messages);
       setPendingInteractions([]);
       setActiveConversationId(payload.conversation.id);
@@ -1011,7 +1039,7 @@ function mergeMessageReplace(messages: MockMessage[], payload: Extract<Conversat
 
   if (existing) {
     return messages.map((message) =>
-      message.id === payload.messageId ? { ...message, body: payload.content, status: payload.status } : message
+      message.id === payload.messageId ? { ...message, ...payload.message, body: payload.content, status: payload.status } : message
     );
   }
 

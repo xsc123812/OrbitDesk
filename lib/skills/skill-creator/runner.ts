@@ -1,3 +1,4 @@
+import {settleCreatorChoice} from "@/lib/interactions/service";
 import {decodeSecret} from "@/lib/providers/secrets";
 import {providerFetch} from "@/lib/providers/network";
 import { eq } from "drizzle-orm";
@@ -60,7 +61,7 @@ export async function runSkillCreator({ conversationId, userMessageId, text }: R
     if (existing) {
       const cancelled = applyEvent(existing, { type: "USER_CANCELLED", reason: "user typed /cancel" });
       persistSession(cancelled);
-      expirePendingInteraction(cancelled, "cancelled");
+      expirePendingInteraction(existing, "cancelled");
       publishSessionUpdate(cancelled);
       return { kind: "cancelled", session: cancelled };
     }
@@ -71,6 +72,7 @@ export async function runSkillCreator({ conversationId, userMessageId, text }: R
   if (!session) {
     session = applyUserInput(createSession({ conversationId, userMessageId }), text);
   } else {
+    expirePendingInteraction(session,"expired");
     session = applyUserInput(session, text);
   }
 
@@ -174,6 +176,7 @@ export async function regenerateSkillCreator(conversationId: string, instruction
   if (!session) {
     return { kind: "ignored", reason: "no active skill-creator session" };
   }
+  expirePendingInteraction(session,"expired");
   const updated = applyRegenerate(session, instruction);
   persistSession(updated);
   return runPlannerRound(updated);
@@ -184,7 +187,8 @@ export function cancelSkillCreator(conversationId: string): SkillCreatorSession 
   if (!session) return null;
   const cancelled = applyEvent(session, { type: "USER_CANCELLED", reason: "user cancelled" });
   persistSession(cancelled);
-  expirePendingInteraction(cancelled, "cancelled");
+  expirePendingInteraction(session, "cancelled");
+  if(!session.currentInteractionId && session.state==="collecting") getDb().update(conversations).set({status:"done",updatedAt:Date.now()}).where(eq(conversations.id,conversationId)).run();
   publishSessionUpdate(cancelled);
   return cancelled;
 }
@@ -198,8 +202,10 @@ export function isSkillCreatorInteraction(agentId: string) {
 }
 
 async function runPlannerRound(session: SkillCreatorSession): Promise<RunSkillCreatorResult> {
+  const snapshot=getSession(session.conversationId);
   try {
     const response = await callPlanner(session);
+    if(getSession(session.conversationId)!==snapshot) return {kind:"ignored",reason:"session changed"};
     const next = applyLLMResponse(session, response);
     persistSession(next);
 
@@ -219,6 +225,7 @@ async function runPlannerRound(session: SkillCreatorSession): Promise<RunSkillCr
 
     return { kind: "error", session: next, error: "Skill Creator 未返回下一步问题。" };
   } catch (error) {
+    if(getSession(session.conversationId)!==snapshot) return {kind:"ignored",reason:"session changed"};
     const message = error instanceof Error ? error.message : "Skill Creator Planner 调用失败。";
     console.error("[skill-creator] planner error", { conversationId: session.conversationId, error: message });
     const interactionId = writeChoiceInteraction(
@@ -323,14 +330,7 @@ function appendSessionAssistantMessage(session: SkillCreatorSession, content: st
 }
 
 function expirePendingInteraction(session: SkillCreatorSession, status: "cancelled" | "expired") {
-  if (!session.currentInteractionId) return;
-  const now = Date.now();
-  getDb().update(agentInteractions).set({ status, resolvedAt: now }).where(eq(agentInteractions.id, session.currentInteractionId)).run();
-  publishConversationEvent(session.conversationId, {
-    type: "interaction_resolved",
-    interactionId: session.currentInteractionId,
-    status
-  });
+  if(session.currentInteractionId) settleCreatorChoice(session.currentInteractionId,status);
 }
 
 function publishSessionUpdate(session: SkillCreatorSession) {

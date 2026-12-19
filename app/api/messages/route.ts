@@ -1,6 +1,6 @@
 import {bodyOf,badBody,messageBody} from "@/lib/security/body";
 import { NextResponse } from "next/server";
-import { ApiError, sendMessage, type IncomingAttachment } from "@/lib/conversations/service";
+import { ApiError, sendMessage } from "@/lib/conversations/service";
 
 export const runtime = "nodejs";
 

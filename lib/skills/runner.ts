@@ -31,6 +31,7 @@ export function runSkill({
       userMessageId,
       text: input
     }).then((result) => {
+      if (result.kind === "ignored" && result.reason === "session changed") return;
       if (result.kind === "ignored") {
         appendAssistant(
           conversationId,
@@ -54,6 +55,7 @@ export function runSkill({
       userMessageId,
       text: input
     }).then((result) => {
+      if (result.kind === "ignored" && result.reason === "session changed") return;
       if (result.kind === "ignored") {
         appendAssistant(
           conversationId,

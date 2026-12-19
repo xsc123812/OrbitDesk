@@ -1,7 +1,8 @@
+import {settleCreatorChoice} from "@/lib/interactions/service";
 import {decodeSecret} from "@/lib/providers/secrets";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
-import { agentInteractions, agentRuns, agents, conversations, messages, providers } from "@/lib/db/schema";
+import { agentInteractions, agentRuns, agents, conversations, messages } from "@/lib/db/schema";
 import { AGENT_CREATOR_SYSTEM_AGENT_ID } from "@/lib/db/seed";
 import { publishConversationEvent } from "@/lib/conversations/stream-bus";
 import { buildPlannerPrompt, buildPlannerSystemPrompt, confirmBuildChoice } from "@/lib/skills/agent-creator/prompts";
@@ -72,7 +73,7 @@ export async function runAgentCreator({
     if (existing) {
       const cancelled = applyEvent(existing, { type: "USER_CANCELLED", reason: "user typed /cancel" });
       persistSession(cancelled);
-      expirePendingInteraction(cancelled, "cancelled");
+      expirePendingInteraction(existing, "cancelled");
       return { kind: "cancelled", session: cancelled };
     }
     return { kind: "ignored", reason: "no active agent-creator session" };
@@ -83,6 +84,7 @@ export async function runAgentCreator({
   if (!session) {
     session = applyUserInput(createSession({ conversationId, userMessageId }), text);
   } else {
+    expirePendingInteraction(session,"expired");
     session = applyUserInput(session, text);
   }
 
@@ -222,6 +224,7 @@ export async function regenerateAgentCreatorProfile(
   if (!session) {
     return { kind: "ignored", reason: "no active agent-creator session" };
   }
+  expirePendingInteraction(session,"expired");
   const updated = applyRegenerate(session, instruction);
   persistSession(updated);
   return runPlannerRound(updated);
@@ -232,7 +235,8 @@ export function cancelAgentCreator(conversationId: string): AgentCreatorSession 
   if (!session) return null;
   const cancelled = applyEvent(session, { type: "USER_CANCELLED", reason: "user cancelled" });
   persistSession(cancelled);
-  expirePendingInteraction(cancelled, "cancelled");
+  expirePendingInteraction(session, "cancelled");
+  if(!session.currentInteractionId && session.state==="collecting") getDb().update(conversations).set({status:"done",updatedAt:Date.now()}).where(eq(conversations.id,conversationId)).run();
   publishSessionUpdate(cancelled);
   return cancelled;
 }
@@ -248,8 +252,10 @@ export function isAgentCreatorInteraction(agentId: string) {
 // === 内部辅助 ===
 
 async function runPlannerRound(session: AgentCreatorSession): Promise<RunAgentCreatorResult> {
+  const snapshot=getSession(session.conversationId);
   try {
     const response = await callPlanner(session);
+    if(getSession(session.conversationId)!==snapshot) return {kind:"ignored",reason:"session changed"};
     const next = applyLLMResponse(session, response);
     persistSession(next);
     console.info("[agent-creator] planner responded", { conversationId: session.conversationId, state: next.state });
@@ -272,6 +278,7 @@ async function runPlannerRound(session: AgentCreatorSession): Promise<RunAgentCr
     // 极端情况：collecting 但没 next_question
     return { kind: "error", session: next, error: "Planner 未返回 next_question 且未声明信息充足。" };
   } catch (error) {
+    if(getSession(session.conversationId)!==snapshot) return {kind:"ignored",reason:"session changed"};
     const message = error instanceof Error ? error.message : "Planner 调用失败。";
     console.error("[agent-creator] planner error", { conversationId: session.conversationId, error: message, stack: error instanceof Error ? error.stack : undefined });
     const fallback = plannerRecoveryChoice();
@@ -294,7 +301,7 @@ function writeChoiceInteraction(
   const now = Date.now();
   const interactionId = crypto.randomUUID();
   const runId = ensureSyntheticRun(session, now);
-  const messageId = ensurePreviewAnchorMessage(session, now);
+  const messageId = session.userMessageId;
 
   getDb()
     .insert(agentInteractions)
@@ -373,12 +380,6 @@ function ensureSyntheticRun(session: AgentCreatorSession, now: number) {
   return runId;
 }
 
-function ensurePreviewAnchorMessage(session: AgentCreatorSession, now: number) {
-  // 找到一个绑定到本次 user message 的"宿主" message（assistant 提示）。
-  // 首版复用 userMessageId；后续可以让 assistant prompt 单独成一条 message。
-  return session.userMessageId;
-}
-
 function appendSessionUserMessage(session: AgentCreatorSession, messageId: string, text: string) {
   // 占位：当前 Phase 不需要再写 user message（已由 messages API 写入）。
   // 保留 hook 以便后续如需"在预览卡里再嵌一段说明"时使用。
@@ -421,18 +422,7 @@ function appendSessionAssistantMessage(session: AgentCreatorSession, content: st
 }
 
 function expirePendingInteraction(session: AgentCreatorSession, status: "cancelled" | "expired") {
-  if (!session.currentInteractionId) return;
-  const now = Date.now();
-  getDb()
-    .update(agentInteractions)
-    .set({ status, resolvedAt: now })
-    .where(eq(agentInteractions.id, session.currentInteractionId))
-    .run();
-  publishConversationEvent(session.conversationId, {
-    type: "interaction_resolved",
-    interactionId: session.currentInteractionId,
-    status
-  });
+  if(session.currentInteractionId) settleCreatorChoice(session.currentInteractionId,status);
 }
 
 function publishSessionUpdate(session: AgentCreatorSession) {
@@ -487,7 +477,7 @@ function buildPlannerResponseFromExtraction(
 
   const missing = computeMissingFields(mergedDraft);
   const nextQuestion = missing.length > 0
-    ? buildQuestionForMissingField(missing[0], mergedDraft)
+    ? buildQuestionForMissingField(missing[0])
     : undefined;
 
   return {
@@ -510,8 +500,7 @@ function defaultPlannerSummary(missing: AgentDraftField[]) {
 }
 
 function buildQuestionForMissingField(
-  field: AgentDraftField,
-  draft: Partial<AgentDraft>
+  field: AgentDraftField
 ): { prompt: string; options: Array<{ id: string; label: string; description?: string }>; allowCustom?: boolean; multiSelect?: boolean } {
   switch (field) {
     case "name":

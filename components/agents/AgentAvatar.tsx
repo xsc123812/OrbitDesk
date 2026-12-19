@@ -11,7 +11,7 @@ type AgentAvatarProps = {
   agentId?: string;
 };
 
-export function AgentAvatar({ kind, value, slug, size = 24, agentId }: AgentAvatarProps) {
+export function AgentAvatar({ kind, value, slug, size = 24 }: AgentAvatarProps) {
   if (kind === "system") {
     return <AgentIcon agent={slug ?? value} size={size} />;
   }

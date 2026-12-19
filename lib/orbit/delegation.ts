@@ -29,13 +29,13 @@ export function instructions(flow:Delegation, members:string[], remaining:number
   switch(flow.phase){
     case "plan": return "你是总负责人。按目标选择必要成员，分派 1 至 "+count+" 项互不重复的工作，每人一项。"+delegate+"只输出分工行。";
     case "work": return [
-      "完成分配给你的任务，并提供可复核的结果、依据和局限。末行单写 RESULT。含标记最多 3000 字。",
+      "完成分配给你的任务，并提供可复核的结果、依据和局限。末行单写 RESULT。正文最多 3000 个 Unicode 码点（不含末行标记）。",
       count ? "如确有需要，可以先委派一项辅助任务。此时只输出一行。"+delegate : "不得再委派。",
       "任务、返工意见及已验收的辅助成果："+JSON.stringify({job,children:flow.jobs.filter(j=>j.parent===flow.index)})
     ].join("\n");
     case "review": return [
       "你负责独立验收。只读检查，按标准重算、比对原始资料或运行安全的检查。不得仅凭自述通过。",
-      "写出核验方法、观察结果和理由，末行单写 PASS 或 REVISE（列出返工要求）。无法核实则 PAUSE。含标记限 1200 字。",
+      "写出核验方法、观察结果和理由，末行单写 PASS 或 REVISE（列出返工要求）。无法核实则 PAUSE。正文限 1200 个 Unicode 码点（不含末行标记）。",
       "待核验任务："+JSON.stringify(job)
     ].join("\n");
     case "report": return [
@@ -76,7 +76,7 @@ export function advanceDelegation(flow:Delegation, members:string[], output:stri
     if(!lines.length || lines.length>capacity(flow,remaining)) return {stop:"分工超出层级或预算，未交付。"};
     const first=flow.jobs.length;
     for(const line of lines){
-      const match=/^DELEGATE @([a-z0-9_-]+) (.{1,120})$/.exec(line);
+      const match=/^DELEGATE @([a-z0-9_-]+) (.{1,120})$/u.exec(line);
       if(!match || !match[2].trim() || !candidates(flow,members).includes(match[1]) ||
         flow.jobs.some(j=>j.task===match[2].trim())) throw new WorkflowError("无效分工、重复任务或成员不可用。");
       flow.jobs.push({owner:match[1],task:match[2].trim(),parent:planning?undefined:flow.index});
@@ -86,14 +86,14 @@ export function advanceDelegation(flow:Delegation, members:string[], output:stri
   if(!body || lines.slice(0,-1).some(l=>/^DELEGATE\b/.test(l)))
     return {stop:"缺少实质回执或指令冲突，未交付。"};
   if(flow.phase==="work"){
-    if(marker!=="RESULT" || output.length>3000) return {stop:"执行回执格式错误或过长，未交付。"};
+    if(marker!=="RESULT" || Array.from(body).length>3000) return {stop:"执行回执格式错误或过长，未交付。"};
     job.result=body;
     job.reviewer=members.find(a=>a!==job.owner && a!==flow.lead && !flow.jobs.some(j=>j.owner===a))
       ??flow.lead;
     flow.phase="review";
     return {owner:job.reviewer,task:"验收 · "+job.task,note:"@"+job.reviewer+" 验收 @"+job.owner};
   }
-  if(output.length>1200 || !["PASS","REVISE"].includes(marker??"")) return {stop:"验收结论不明确，未交付。"};
+  if(Array.from(body).length>1200 || !["PASS","REVISE"].includes(marker??"")) return {stop:"验收结论不明确，未交付。"};
   if(marker==="REVISE"){
     if(job.feedback) return {stop:"返工后仍未通过验收，请人工处理。"};
     if(remaining<2*flow.jobs.filter(j=>!j.evidence).length+1) return {stop:"剩余调用不足以返工并复核，未交付。",limit:true};

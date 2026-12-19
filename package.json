@@ -48,6 +48,9 @@
     "next": {
       "postcss": "$postcss"
     },
-    "sharp": "$sharp"
+    "sharp": "$sharp",
+    "micromark-extension-math": {
+      "katex": "0.18.10"
+    }
   }
 }

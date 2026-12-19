@@ -32,8 +32,9 @@ export const messageBody=z.object({
   conversationId:id,content:z.string().max(48000).optional(),skillSlug:id.optional(),
   attachments:z.array(z.object({path:workspacePath,fileName:z.string().max(512),size:z.number().int().nonnegative(),mimeType:z.string().max(150)}).strict()).max(8).optional()
 }).strict();
-export const boardBody=z.object({group:id,action:z.enum(["add","assign","remove","dispatch"]),title:z.string().max(120).optional(),owner:id.optional(),id:id.optional(),dependencies:z.array(id).max(24).optional()}).strict();
-export const teamBody=z.object({group:id,action:z.enum(["start","stop"]),goal:z.string().max(120).optional(),owner:id.optional(),id:id.optional(),mode:z.enum(['delegate','relay']).optional(),limit:z.number().int().min(2).max(16).optional()}).strict();
+const taskText=z.string().refine(text=>Array.from(text).length<=120);
+export const boardBody=z.object({group:id,action:z.enum(["add","assign","remove","dispatch"]),title:taskText.optional(),owner:id.optional(),id:id.optional(),dependencies:z.array(id).max(24).optional()}).strict();
+export const teamBody=z.object({group:id,action:z.enum(["start","stop"]),goal:taskText.optional(),owner:id.optional(),id:id.optional(),mode:z.enum(['delegate','relay']).optional(),limit:z.number().int().min(2).max(16).optional()}).strict();
 
 export const providerBody=z.object({name:z.string().max(100).optional(),protocol:z.enum(["anthropic","openai_compatible"]).optional(),baseUrl:z.string().max(2048).optional(),defaultModel:z.string().max(160).optional(),apiKey:z.string().max(8192).optional(),enabled:z.boolean().optional()}).strict();
 export const decision=z.discriminatedUnion("kind",[z.object({kind:z.literal("approval"),approved:z.boolean()}).strict(),z.object({kind:z.literal("choice"),selectedOptionIds:z.array(id).max(64),customText:z.string().max(8000).optional()}).strict()]);

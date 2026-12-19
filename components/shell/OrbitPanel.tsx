@@ -17,7 +17,7 @@ type Card = {
   id:string; owner:string; title:string; status:string; receipt:string|null;
   blocked:string[]; result:string|null; dependencies:string[];
 };
-const labels:Record<string,string> = {open:"待派发",pending:"排队中",running:"执行中",done:"已回执",error:"失败",cancelled:"已取消"};
+const labels:Record<string,string> = {internal:"过程记录",open:"待派发",pending:"排队中",running:"执行中",done:"已回执",error:"失败",cancelled:"已取消"};
 const templates = ["梳理需求，列出验收条件与待确认项","根据前置回执制定实施方案，注明影响文件","复核前置结果，列出证据、风险和缺失测试"];
 
 export function OrbitPanel({group,members,agents,busy,send,refresh,workspace,chooseWorkspace,onTasks}:{
@@ -54,7 +54,10 @@ export function OrbitPanel({group,members,agents,busy,send,refresh,workspace,cho
   useEffect(()=>{
     if(!group) return;
     let cancelled=false;
+    let loading=false;
     async function load(){
+      if(loading) return;
+      loading=true;
       try{
         const res=await fetch("/api/board?group="+encodeURIComponent(group!),{cache:"no-store"});
         if(!res.ok) throw Error();
@@ -68,6 +71,7 @@ export function OrbitPanel({group,members,agents,busy,send,refresh,workspace,cho
           setTeam(updated);
         }
       }catch{if(!cancelled) setError("无法读取任务，请检查本地服务。")}
+      finally{loading=false}
     }
     if(!waiting) void load();
     const timer=running && !waiting ? setInterval(load,2000):undefined;
@@ -162,7 +166,7 @@ export function OrbitPanel({group,members,agents,busy,send,refresh,workspace,cho
           </div>
           <div className="orbit-row">
             <div className="orbit-input">
-              <input ref={input} aria-label="任务" maxLength={120} value={title} onChange={e=>setTitle(e.target.value)}
+              <input ref={input} aria-label="任务" value={title} onChange={e=>setTitle(Array.from(e.target.value).slice(0,120).join(""))}
                 onKeyDown={e=>{if(e.key==="Enter" && (e.ctrlKey||e.metaKey) && !e.nativeEvent.isComposing) submit()}}
                 placeholder={manual?"描述这位成员要完成的任务":"输入目标和验收要求"}/>
               <select aria-label="任务模板" value="" onChange={e=>{setTitle(templates[Number(e.target.value)]);input.current?.focus()}}>
@@ -191,7 +195,7 @@ export function OrbitPanel({group,members,agents,busy,send,refresh,workspace,cho
         {history && !!cards.length && <div className="orbit-history">
           {manual&&!active&&<small>勾选任务作为前置条件，派发时会附上回执摘录。</small>}
           {cards.map((c,i)=><div className="orbit-task" key={c.id}>
-            <label>{manual&&!active&&<input type="checkbox" checked={deps.includes(c.id)} onChange={e=>setDeps(e.target.checked?[...deps,c.id]:deps.filter(d=>d!==c.id))}/>}
+            <label>{manual&&!active&&!c.receipt?.startsWith("orbit-step-")&&<input type="checkbox" checked={deps.includes(c.id)} onChange={e=>setDeps(e.target.checked?[...deps,c.id]:deps.filter(d=>d!==c.id))}/>}
               <b>#{i+1} · @{c.owner}</b> {c.title}</label>
             <small>{c.blocked.length?"等待 "+c.blocked.map(d=>"#"+(cards.findIndex(x=>x.id===d)+1)).join(" "):labels[c.status]}</small>
             {!c.receipt?.startsWith("orbit-step-") && ["open","error","cancelled"].includes(c.status) && <button disabled={locked||!!c.blocked.length} onClick={()=>change("dispatch",c.id)}>{c.status==="open"?"派发":"重试"}</button>}

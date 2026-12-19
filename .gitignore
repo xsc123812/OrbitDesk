@@ -43,3 +43,6 @@ Thumbs.db
 # build / electron
 dist/
 release/
+
+# Local code navigation cache
+.serena/

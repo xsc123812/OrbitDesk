@@ -139,6 +139,27 @@ export function resolveInteraction(interactionId: string, decision: InteractionD
   return resolved;
 }
 
+// Creator choices have a synthetic run per question and no adapter waiter.
+export function settleCreatorChoice(id:string,status:"answered"|"cancelled"|"expired",response?:InteractionDecision) {
+  const db=getDb();
+  const now=Date.now();
+  const terminal=status==="answered"?"done":"cancelled";
+  const row=db.transaction(tx=>{
+    const choice=tx.select().from(agentInteractions).where(eq(agentInteractions.id,id)).get();
+    if(!choice || choice.kind!=="choice" || choice.status!=="pending") return null;
+    const claimed=tx.update(agentInteractions).set({status,resolvedAt:now,responseJson:response?JSON.stringify(response):null})
+      .where(and(eq(agentInteractions.id,id),eq(agentInteractions.status,"pending"))).run();
+    if(!claimed.changes) return null;
+    tx.update(agentRuns).set({status:terminal,finishedAt:now,updatedAt:now}).where(eq(agentRuns.id,choice.runId)).run();
+    tx.update(conversations).set({status:"done",updatedAt:now}).where(eq(conversations.id,choice.conversationId)).run();
+    return choice;
+  },{behavior:"immediate"});
+  if(!row) return false;
+  publishConversationEvent(row.conversationId,{type:"interaction_resolved",interactionId:id,status});
+  publishConversationEvent(row.conversationId,{type:"run_status",runId:row.runId,status:terminal});
+  return true;
+}
+
 export function listConversationInteractions(conversationId: string, status?: InteractionStatus) {
   const conditions = status
     ? and(eq(agentInteractions.conversationId, conversationId), eq(agentInteractions.status, status))

@@ -9,6 +9,20 @@ import {join} from "node:path";
 import {setTimeout as wait} from "node:timers/promises";
 import {once} from "node:events";
 
+import {advanceDelegation,WorkflowError} from "../lib/orbit/delegation.ts";
+for(const [phase,marker,max] of [["plan","DELEGATE",120],["work","RESULT",3000],["review","PASS",1200]]){
+  for(const char of ["a","😀","𠀀"]){
+    for(const n of [max,max+1]){
+      const body=char.repeat(n);
+      const output=phase==="plan"?"DELEGATE @b "+body:body+"\r\n"+marker;
+      const flow={phase,lead:"a",index:0,jobs:phase==="plan"?[]:[{owner:"b",task:"test",result:"ok",reviewer:"a"}]};
+      const run=()=>advanceDelegation(flow,["a","b"],output,5);
+      if(phase==="plan" && n>max) assert.throws(run,WorkflowError);
+      else assert.equal("stop" in run(),n>max);
+    }
+  }
+}
+
 const dir=mkdtempSync(join(tmpdir(),"orbit-smoke-"));
 const port=33217;
 const base="http://127.0.0.1:"+port+"/api/";
@@ -148,6 +162,13 @@ try{
   assert.equal(revised.status,"done");
   assert.equal(revised.turn,6);
   assert.ok(revised.flow.jobs[0].feedback);
+  const steps=(await request("board?group="+teamRoom)).slice(-6);
+  assert.equal(steps[1].status,"internal");
+  assert.equal(steps.at(-1).receipt,"orbit-report-"+revised.id);
+  const follow={group:teamRoom,action:"add",owner:"codex",title:"使用验收成果"};
+  await request("board",{...follow,dependencies:[steps[1].id]},400);
+  const after=await request("board",{...follow,dependencies:[steps.at(-1).id]});
+  assert.deepEqual(after.at(-1).blocked,[]);
   assert.equal((await delegation(teamRoom,"补证",4)).status,"limit");
   assert.equal((await delegation(teamRoom,"拒绝验收")).status,"stopped");
   assert.equal((await delegation(teamRoom,"一直驳回")).status,"stopped");

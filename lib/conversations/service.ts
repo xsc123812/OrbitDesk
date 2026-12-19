@@ -1,7 +1,7 @@
 import {backgroundFailure} from "@/lib/conversations/failure";
 import {mimeTypeForPath} from "@/lib/security/mime";
 import {avatarBytes} from "@/lib/agents/avatars";
-import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, or } from "drizzle-orm";
 import fs from "node:fs";
 import path from "node:path";
 import { getDb } from "@/lib/db/client";
@@ -395,6 +395,7 @@ export function getConversation(id: string) {
 
 export function updateConversation(id: string, input: UpdateConversationInput) {
   const conversation = ensureConversation(id);
+  if(conversation.status==="running" && (input.workspacePath!==undefined || input.archived)) throw new ApiError("请先停止当前任务，再更换工作区或归档。",409);
   const now = Date.now();
   const updates: Partial<typeof conversations.$inferInsert> = {
     updatedAt: now
@@ -431,7 +432,7 @@ export function updateConversation(id: string, input: UpdateConversationInput) {
 }
 
 export function deleteConversation(id: string) {
-  ensureConversation(id);
+  if(ensureConversation(id).status==="running") throw new ApiError("请先停止当前任务，再删除会话。",409);
   getDb().delete(conversations).where(eq(conversations.id, id)).run();
 }
 
@@ -446,7 +447,7 @@ export function listMessages(conversationId: string): MockMessage[] {
     .from(messages)
     .leftJoin(agents, eq(messages.agentId, agents.id))
     .where(eq(messages.conversationId, conversationId))
-    .orderBy(asc(messages.createdAt))
+    .orderBy(asc(messages.createdAt),asc(messages.id))
     .all();
 
   if (rows.length === 0) {
@@ -512,13 +513,15 @@ export function listMessagesPaginated(
       .from(messages)
       .where(and(eq(messages.id, options.beforeId), eq(messages.conversationId, conversationId)))
       .get();
-    if (anchor) {
-      beforeTime = anchor.createdAt;
-    }
+    if (!anchor) throw new ApiError("分页起点不属于当前会话。",400);
+    beforeTime = anchor.createdAt;
   }
 
-  const conditions = beforeTime
-    ? and(eq(messages.conversationId, conversationId), lt(messages.createdAt, beforeTime))
+  const conditions = beforeTime!==undefined && options.beforeId
+    ? and(eq(messages.conversationId, conversationId), or(
+        lt(messages.createdAt, beforeTime),
+        and(eq(messages.createdAt,beforeTime),lt(messages.id,options.beforeId))
+      ))
     : eq(messages.conversationId, conversationId);
 
   const rows = getDb()
@@ -529,7 +532,7 @@ export function listMessagesPaginated(
     .from(messages)
     .leftJoin(agents, eq(messages.agentId, agents.id))
     .where(conditions)
-    .orderBy(desc(messages.createdAt))
+    .orderBy(desc(messages.createdAt),desc(messages.id))
     .limit(limit + 1)
     .all();
 
@@ -606,7 +609,7 @@ export function sendMessage(
   const conversation = ensureConversation(conversationId);
 
   for(const file of incomingAttachments) normalizeAttachmentPath(file,conversation.workspacePath);
-  if (conversation.mode === "group" && conversation.status==="running") throw new ApiError("群内正在执行，请先停止或等待本轮结束。",409);
+  if (conversation.status==="running" && !(conversation.mode==="single" && options.skillSlug && trimmed==="/cancel" && ["agent-creator","skill-creator"].includes(options.skillSlug))) throw new ApiError("会话正在执行，请先停止或等待本轮结束。",409);
   if (conversation.mode === "group" && !trimmed && incomingAttachments.length === 0) {
     throw new ApiError("消息不能为空。", 400);
   }
@@ -705,7 +708,7 @@ function sendSingleMessage(
   }
 
   const existingLock = getLockedAgent(conversation.id);
-  const selectedAgent = validateSingleChatMention(conversation, existingLock, parsed.mentions);
+  const selectedAgent = validateSingleChatMention(existingLock, parsed.mentions);
   const now = Date.now();
   const messageId = crypto.randomUUID();
 
@@ -965,7 +968,7 @@ export function regenerateMessage(messageId: string) {
 
   const conversation = ensureConversation(message.conversationId);
 
-  if (conversation.mode==="group" && conversation.status==="running") throw new ApiError("请先停止当前群任务。",409);
+  if (conversation.status==="running") throw new ApiError("请先停止当前任务。",409);
   if (conversation.mode === "single") {
     const existingLock = getLockedAgent(message.conversationId);
 
@@ -977,7 +980,7 @@ export function regenerateMessage(messageId: string) {
       .select()
       .from(messages)
       .where(and(eq(messages.conversationId, message.conversationId), eq(messages.role, "assistant")))
-      .orderBy(desc(messages.createdAt))
+      .orderBy(desc(messages.createdAt),desc(messages.id))
       .get();
 
     if (latestAssistant?.id !== messageId) {
@@ -1079,7 +1082,6 @@ export function regenerateMessage(messageId: string) {
 }
 
 function validateSingleChatMention(
-  conversation: ConversationRow,
   existingLock: AgentSummary | null,
   mentions: AgentSummary[]
 ) {
@@ -1149,7 +1151,7 @@ function getLatestMessage(conversationId: string) {
     .select()
     .from(messages)
     .where(eq(messages.conversationId, conversationId))
-    .orderBy(desc(messages.createdAt))
+    .orderBy(desc(messages.createdAt),desc(messages.id))
     .get();
 }
 
@@ -1157,15 +1159,6 @@ function previewFromMessage(message: MessageRow) {
   const authorPrefix = message.role === "user" ? "你" : message.authorName;
   const content = message.content.replace(/\s+/g, " ").trim();
   return `${authorPrefix}: ${content || "（空消息）"}`.slice(0, 80);
-}
-
-function listConversationArtifacts(conversationId: string) {
-  return getDb()
-    .select()
-    .from(artifacts)
-    .where(eq(artifacts.conversationId, conversationId))
-    .orderBy(desc(artifacts.createdAt))
-    .all();
 }
 
 function toConversationArtifact(artifact: ArtifactRow) {

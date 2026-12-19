@@ -111,12 +111,18 @@ export function MessageStream({
       return;
     }
     if (isGroup && !isLoading && !isLoadingMore && latestId) {
-      const frame=requestAnimationFrame(()=>{
+      const report=latestId.startsWith("orbit-report-");
+      const showLatest=()=>{
         const last=el.querySelector(".message-thread")?.lastElementChild;
-        if(last) last.scrollIntoView({block:latestId.startsWith("orbit-report-")?"start":"nearest"});
-      });
-      return ()=>cancelAnimationFrame(frame);
+        if(last) last.scrollIntoView({block:report?"start":"nearest"});
+      };
+      const frame=requestAnimationFrame(showLatest);
+      // The task panel returns to editing mode after the final SSE event.
+      const resize=report ? new ResizeObserver(showLatest) : null;
+      resize?.observe(el);
+      return ()=>{cancelAnimationFrame(frame);resize?.disconnect()};
     }
+    return undefined;
   }, [latestId,isGroup,isLoading,isLoadingMore]);
 
   return (

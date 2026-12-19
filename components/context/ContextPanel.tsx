@@ -357,7 +357,7 @@ function formatWorkspace(workspacePath: string) {
   return workspacePath.split(/[\\/]/).filter(Boolean).pop() ?? workspacePath;
 }
 
-const taskLabels:Record<string,string>={pending:"排队中",running:"执行中",done:"已回执",open:"待派发",blocked:"待前置完成",error:"失败",cancelled:"已取消",awaiting_interaction:"等你确认"};
+const taskLabels:Record<string,string>={internal:"过程记录",pending:"排队中",running:"执行中",done:"已回执",open:"待派发",blocked:"待前置完成",error:"失败",cancelled:"已取消",awaiting_interaction:"等你确认"};
 
 function GroupContext({ roster, tasks }: { roster: RosterItem[]; tasks: GroupTask[] }) {
   return (

@@ -1,11 +1,11 @@
 import {backgroundFailure} from "./failure";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import fs from "node:fs";
 import path from "node:path";
 import { getAdapterForAgent } from "@/lib/adapters/registry";
 import type { AdapterAttachment, AdapterMessage, AgentEvent } from "@/lib/adapters/types";
 import { getDb } from "@/lib/db/client";
-import { agentExternalSessions, agentRuns, agents, artifacts, conversationAgents, conversations, messages } from "@/lib/db/schema";
+import { agentExternalSessions, agentRuns, artifacts, conversationAgents, conversations, messages } from "@/lib/db/schema";
 import { publishConversationEvent } from "@/lib/conversations/stream-bus";
 import type { AgentSummary } from "@/lib/agents/types";
 import { slugFor } from "@/lib/agents/mention";
@@ -71,6 +71,7 @@ export function startAgentRun({
   db.insert(agentRuns)
     .values({
       id: runId,
+      assistantMessageId,
       conversationId,
       agentId: agent.id,
       conversationAgentId: conversationAgentId ?? null,
@@ -129,7 +130,7 @@ export function startAgentRun({
     attachments,
     conversationAgentId,
     orchestratorTaskId,
-    teamPrompt,
+    teamPrompt: teamPrompt ?? taskPrompt,
     signal: controller.signal
   }).then(onSettled).catch(()=>backgroundFailure(conversationId));
 
@@ -165,8 +166,9 @@ export function stopConversationRun(
   }
 
   activeRuns.get(target.id)?.abort();
-  markRunCancelled(conversationId, target.id);
-  return { runId: target.id, taskId: target.conversationAgentId ?? undefined };
+  markRunCancelled(conversationId, target.id, target.assistantMessageId ?? undefined);
+  const task = target.assistantMessageId ? db.select({id:messages.orchestratorTaskId}).from(messages).where(eq(messages.id,target.assistantMessageId)).get() : undefined;
+  return { runId: target.id, taskId: task?.id ?? undefined };
 }
 
 async function drainAgentRun({
@@ -193,8 +195,8 @@ async function drainAgentRun({
   signal: AbortSignal;
 }) {
   let content = "";
-  const adapter = getAdapterForAgent(agent);
   try {
+    const adapter = getAdapterForAgent(agent);
     const beforeSnapshot = snapshotWorkspace(workspacePath);
     const externalSession = teamPrompt ? undefined : getExternalSession(conversationId, agent.id, agent.platform, conversationAgentId);
 
@@ -233,6 +235,7 @@ async function drainAgentRun({
         });
       }
     })) {
+      if(signal.aborted) break;
       content = await handleAgentEvent({
         event,
         content,
@@ -245,7 +248,10 @@ async function drainAgentRun({
         conversationAgentId,
         orchestratorTaskId
       });
+      if (["message_done","message_error","message_cancelled"].includes(event.type)) return;
     }
+    if(signal.aborted) markRunCancelled(conversationId,runId,messageId);
+    else markRunErrored({conversationId,runId,messageId,error:"适配器未提供完成状态。"});
   } catch (error) {
     if (signal.aborted) {
       markRunCancelled(conversationId, runId, messageId);
@@ -670,11 +676,7 @@ function markRunDone(conversationId: string, runId: string, messageId: string) {
     .set({ status: "done", finishedAt: now, updatedAt: now })
     .where(eq(agentRuns.id, runId))
     .run();
-  getDb()
-    .update(conversations)
-    .set({ status: "done", updatedAt: now })
-    .where(eq(conversations.id, conversationId))
-    .run();
+  finishIfIdle(conversationId,now);
   publishConversationEvent(conversationId, { type: "message_status", messageId, status: "done" });
   publishConversationEvent(conversationId, { type: "run_status", runId, status: "done" });
 
@@ -715,11 +717,7 @@ function markRunErrored({
     .set({ status: "error", error, finishedAt: now, updatedAt: now })
     .where(eq(agentRuns.id, runId))
     .run();
-  getDb()
-    .update(conversations)
-    .set({ status: "done", updatedAt: now })
-    .where(eq(conversations.id, conversationId))
-    .run();
+  finishIfIdle(conversationId,now);
   publishConversationEvent(conversationId, { type: "message_status", messageId, status: "error", error });
   publishConversationEvent(conversationId, { type: "run_status", runId, status: "error", error });
 
@@ -736,18 +734,9 @@ function markRunCancelled(conversationId: string, runId: string, messageId?: str
   const now = Date.now();
   const db = getDb();
   cancelPendingRunInteractions(runId);
-  const assistantMessage =
-    messageId
-      ? db.select({ id: messages.id, orchestratorTaskId: messages.orchestratorTaskId }).from(messages).where(eq(messages.id, messageId)).get()
-      : db
-          .select({ id: messages.id, orchestratorTaskId: messages.orchestratorTaskId })
-          .from(messages)
-          .innerJoin(agents, eq(messages.agentId, agents.id))
-          .where(eq(messages.conversationId, conversationId))
-          .orderBy(messages.createdAt)
-          .all()
-          .reverse()
-          .find((message) => message.id);
+  const assistantMessage = messageId ? db.select({id:messages.id,orchestratorTaskId:messages.orchestratorTaskId})
+    .from(messages).where(and(eq(messages.id,messageId),eq(messages.conversationId,conversationId))).get()
+    : undefined;
 
   if (assistantMessage) {
     db.update(messages).set({ status: "cancelled" }).where(eq(messages.id, assistantMessage.id)).run();
@@ -762,15 +751,22 @@ function markRunCancelled(conversationId: string, runId: string, messageId?: str
     .set({ status: "cancelled", finishedAt: now, updatedAt: now })
     .where(eq(agentRuns.id, runId))
     .run();
-  db.update(conversations)
-    .set({ status: "done", updatedAt: now })
-    .where(eq(conversations.id, conversationId))
-    .run();
+  finishIfIdle(conversationId,now);
   publishConversationEvent(conversationId, { type: "run_status", runId, status: "cancelled" });
 
   if (assistantMessage?.orchestratorTaskId && onTaskCompleted) {
     onTaskCompleted(assistantMessage.orchestratorTaskId, "cancelled", assistantMessage.id);
   }
+}
+
+function finishIfIdle(conversationId:string,updatedAt:number) {
+  const db=getDb();
+  const other=db.select({id:agentRuns.id}).from(agentRuns).where(and(
+    eq(agentRuns.conversationId,conversationId),
+    isNotNull(agentRuns.assistantMessageId),
+    inArray(agentRuns.status,["pending","running","awaiting_interaction"])
+  )).get();
+  if(!other) db.update(conversations).set({status:"done",updatedAt}).where(eq(conversations.id,conversationId)).run();
 }
 
 function isRunActive(runId: string) {

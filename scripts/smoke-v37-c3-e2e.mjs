@@ -16,7 +16,19 @@
  * informative and is reported verbatim rather than masked.
  */
 
-const BASE = process.env.SMOKE_BASE ?? "http://127.0.0.1:3942";
+import {mkdtempSync,mkdirSync,readFileSync} from "node:fs";
+import {join,resolve} from "node:path";
+import {tmpdir} from "node:os";
+
+const BASE = process.env.SMOKE_BASE ?? "http://127.0.0.1:3217";
+if(!process.argv.includes("--live") || !/^http:\/\/127\.0\.0\.1:\d+$/.test(BASE) ||
+   !/^[a-f0-9]{64}$/.test(process.env.ORBIT_SESSION??"")) {
+  throw Error("Requires --live, a loopback server and its ORBIT_SESSION. Uses real model quota.");
+}
+const auth={Authorization:"Bearer "+process.env.ORBIT_SESSION};
+const workspacePath=mkdtempSync(join(tmpdir(),"orbit-c3-"));
+mkdirSync(join(workspacePath,"tmp"));
+const target=join(workspacePath,"tmp","v37-c3-hello.txt");
 const TIMEOUT_MS = 90_000;
 
 function expect(condition, label) {
@@ -31,7 +43,7 @@ function expect(condition, label) {
 async function postJson(path, body) {
   const response = await fetch(`${BASE}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    redirect:"error",headers: { ...auth, "Content-Type": "application/json" },
     body: JSON.stringify(body)
   });
   const text = await response.text();
@@ -48,7 +60,7 @@ async function main() {
   console.log(`--- V3.7 C3 E2E smoke (base=${BASE}) ---`);
 
   // 1. Create group conversation
-  const created = await postJson("/api/conversations", { mode: "group" });
+  const created = await postJson("/api/conversations", { mode: "group", workspacePath });
   if (created.status !== 201) {
     console.error("create conversation failed", created);
     process.exit(1);
@@ -61,8 +73,9 @@ async function main() {
   const controller = new AbortController();
   const streamPromise = (async () => {
     const response = await fetch(`${BASE}/api/conversations/${conversationId}/stream`, {
-      signal: controller.signal
+      headers:auth,redirect:"error",signal: controller.signal
     });
+    if(!response.ok) throw Error("SSE unavailable");
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -88,7 +101,7 @@ async function main() {
         }
       }
     }
-  })();
+  })().catch(error=>{if(!controller.signal.aborted){console.error(error);process.exitCode=1;}});
 
   // give SSE a moment to subscribe
   await new Promise((r) => setTimeout(r, 800));
@@ -113,17 +126,8 @@ async function main() {
   let interaction = null;
   while (Date.now() < deadline) {
     if (events.length > 0) {
-      const last = events[events.length - 1];
-      if (last.type === "interaction_requested" && !interaction) {
-        interaction = last.payload.interaction;
-        break;
-      }
-      const terminal = events.find(
-        (e) => e.type === "message_status" && ["done", "error", "cancelled"].includes(e.payload.status)
-      );
-      if (terminal) {
-        break;
-      }
+      interaction = events.find(e=>e.type==="interaction_requested")?.payload.interaction;
+      if(interaction) break;
     }
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -154,6 +158,12 @@ async function main() {
 
   expect(interaction.kind === "approval", "C3: interaction kind is approval");
 
+  if(interaction.kind!=="approval" || interaction.payload?.action!=="write_file" || interaction.payload.command ||
+    !interaction.payload.path || resolve(workspacePath,interaction.payload.path)!==target){
+    controller.abort();
+    await postJson("/api/conversations/"+conversationId+"/stop",{});
+    throw Error("Approval outside the exact test file was not granted.");
+  }
   // 5. POST respond
   const responded = await postJson(`/api/interactions/${interaction.id}/respond`, {
     kind: "approval",
@@ -168,11 +178,13 @@ async function main() {
   while (Date.now() < runDeadline) {
     const terminal = events.find(
       (e) =>
-        (e.type === "message_status" || e.type === "run_status") &&
+        e.type === "run_status" && e.payload.runId===interaction.runId &&
         ["done", "error", "cancelled"].includes(e.payload.status)
     );
     if (terminal) {
       settled = true;
+      expect(terminal.payload.status==="done","approved run completed");
+      if(terminal.payload.status==="done") expect(readFileSync(target,"utf8").trim()==="hello v3.7 C3","expected file content");
       console.log(`OK:   run settled with ${terminal.type}=${terminal.payload.status}`);
       break;
     }

@@ -8,6 +8,10 @@ import {join} from "node:path";
 import {setTimeout as wait} from "node:timers/promises";
 import Database from "better-sqlite3";
 import sharp from "sharp";
+import {extractText} from "../lib/adapters/opencode-text.ts";
+assert.equal(extractText({delta:{content:[{text:"a"},{answer:"b"}]}}),"ab");
+assert.equal(extractText({type:"image",data:"binary"}),"");
+assert.equal(extractText({content:[],response:{text:"hello"}}),"hello");
 
 const dir=mkdtempSync(join(tmpdir(),"orbit-security-"));
 const workspacePath=join(dir,"project");
@@ -16,7 +20,7 @@ const dbPath=join(dir,"test.sqlite");
 const token=randomBytes(32).toString("hex");
 const headers={Authorization:"Bearer "+token};
 const env={...process.env,NEXT_TELEMETRY_DISABLED:"1",AGENTHUB_DB_PATH:dbPath,AGENTHUB_ADAPTER_MODE:"fake",
-  AGENTHUB_ENABLE_TERMINAL:"0",ORBIT_SESSION:token,ORBIT_MASTER_KEY:randomBytes(32).toString("hex")};
+  ORCHESTRATOR_API_KEY:"",AGENTHUB_ENABLE_TERMINAL:"0",ORBIT_SESSION:token,ORBIT_MASTER_KEY:randomBytes(32).toString("hex")};
 const base="http://127.0.0.1:33571/api/";
 let child;
 async function start(){
@@ -47,6 +51,67 @@ try{
   const db=new Database(dbPath);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM messages").get().n,0);
   db.prepare("INSERT INTO agents(id,slug,name,description,platform,is_system,created_at,updated_at) VALUES('fixture','fixture','Fixture','Test','claude_code',0,1,1)").run();
+  const history="conversations/"+conversation.id+"/messages";
+  for(const id of ["m1","m2","m3"]){
+    db.prepare("INSERT INTO messages(id,conversation_id,role,author_name,content,status,created_at) VALUES(?,?,'user','test','fixture','done',1)").run(id,conversation.id);
+  }
+  const page=await api(history+"?limit=2");
+  assert.deepEqual(page.messages.map(m=>m.id),["m2","m3"]);
+  assert.deepEqual((await api(history+"?limit=2&beforeId=m2")).messages.map(m=>m.id),["m1"]);
+  await api(history+"?limit=1.5",undefined,400);
+  await api(history+"?beforeId=unknown",undefined,400);
+  const room=(await api("conversations",{workspacePath,mode:"group"},201)).conversation.id;
+  await api("messages",{conversationId:room,content:"/room @codex @deepseek"},201);
+  const members=db.prepare("SELECT id,agent_id FROM conversation_agents WHERE conversation_id=?").all(room);
+  assert.equal(members.length,2);
+  for(const [i,m] of members.entries()){
+    db.prepare("INSERT INTO messages(id,conversation_id,role,author_name,agent_id,author_conversation_agent_id,content,status,created_at) VALUES(?,?,'assistant','test',?,?,'fixture','running',?)").run("reply"+i,room,m.agent_id,m.id,i+10);
+    db.prepare("INSERT INTO agent_runs(id,conversation_id,agent_id,conversation_agent_id,assistant_message_id,status,created_at,updated_at) VALUES(?,?,?,?,?,'running',1,1)").run("run"+i,room,m.agent_id,m.id,"reply"+i);
+  }
+  db.prepare("UPDATE conversations SET status='running' WHERE id=?").run(room);
+  const route="conversations/"+room;
+  await api(route,{workspacePath},409,"PATCH");
+  await api(route,undefined,409,"DELETE");
+  await api(route+"/stop",{conversationAgentId:members[0].id});
+  assert.deepEqual(db.prepare("SELECT status FROM messages WHERE conversation_id=? AND role='assistant' ORDER BY id").all(room).map(m=>m.status),["cancelled","running"]);
+  const status=()=>db.prepare("SELECT status FROM conversations WHERE id=?").get(room).status;
+  assert.equal(status(),"running");
+  await api(route+"/stop",{conversationAgentId:members[1].id});
+  assert.equal(status(),"done");
+  const text="😀".repeat(120);
+  await api("board",{group:room,action:"add",owner:"codex",title:text});
+  await api("board",{group:room,action:"add",owner:"codex",title:text+"a"},400);
+  const team=await api("team",{action:"start",group:room,goal:text,limit:4,owner:"codex"});
+  assert.equal(db.prepare("SELECT assistant_message_id AS id FROM agent_runs WHERE id=?").get(team.run).id,team.receipt);
+  await api("team",{action:"stop",id:team.id,group:room});
+  console.log("PASS: stable pagination, per-run cancellation, concurrent state, Unicode boundaries");
+  const pending=id=>db.prepare("SELECT id,run_id FROM agent_interactions WHERE conversation_id=? AND status='pending'").get(id);
+  async function waitForPrompt(id){
+    for(let i=0;i<50;i++){
+      const row=pending(id);
+      if(row) return row;
+      await wait(50);
+    }
+    throw Error("No interaction for "+id);
+  }
+  for(const skillSlug of ["agent-creator","skill-creator"]){
+    const id=(await api("conversations",{workspacePath,mode:"single"},201)).conversation.id;
+    await api("messages",{conversationId:id,skillSlug,content:"测试取消"},201);
+    const question=await waitForPrompt(id);
+    await api(skillSlug+"/"+id+"/cancel",{});
+    assert.ok(!pending(id));
+    assert.equal(db.prepare("SELECT status FROM agent_runs WHERE id=?").get(question.run_id).status,"cancelled");
+    assert.equal(db.prepare("SELECT status FROM conversations WHERE id=?").get(id).status,"done");
+  }
+  const review=(await api("conversations",{workspacePath,mode:"single"},201)).conversation.id;
+  await api("messages",{conversationId:review,content:"@codex /fake-approval"},201);
+  const approval=await waitForPrompt(review);
+  const respond="interactions/"+approval.id+"/respond";
+  const approve={kind:"approval",approved:true};
+  await api(respond,approve);
+  await api(respond,approve,409);
+  assert.equal(db.prepare("SELECT status FROM agent_interactions WHERE id=?").get(approval.id).status,"approved");
+  console.log("PASS: creator cancellation, no orphan prompts, single-use approval");
   const patch={toolProfile:"executor"};
   const first=await api("agents/fixture",patch,428,"PATCH");
   await api("agents/fixture",{...patch,name:"Changed"},428,"PATCH",{"x-orbit-confirm":first.challenge});

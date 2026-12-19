@@ -7,7 +7,8 @@ const dbPath =
   process.env.AGENTHUB_DB_PATH ?? path.join(root, "..", "data", "agenthub.sqlite");
 
 const db = new Database(dbPath, { readonly: true });
-const convId = "3a6fb8f6-5684-4392-956f-e98e66f1a9b7";
+const convId = process.argv[2];
+if(!convId) throw Error("请指定要查询的会话 ID。");
 
 const sessions = db
   .prepare(`SELECT * FROM agent_external_sessions WHERE conversation_id = ?`)

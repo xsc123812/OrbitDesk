@@ -144,7 +144,7 @@ export function ConversationSidebar({
           <div className="conversation-empty">{searchTerm ? "无匹配会话" : "暂无会话"}</div>
         ) : null}
         {activeConversations.map((conversation) => {
-          const view = conversation.mode === "group" ? "group" : "single";
+
           const active =
             conversation.mode === "group"
               ? activeView === "group" && activeConversationId === conversation.id

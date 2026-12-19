@@ -24,8 +24,12 @@ export function readBoard(group:string) {
     FROM orbit_tasks t LEFT JOIN messages m ON m.id=t.receipt AND m.conversation_id=t.group_id
     WHERE group_id=? ORDER BY t.rowid`).all(group) as (Omit<Card,"dependencies"> & {dependencies:string})[];
   const cards:Card[] = rows.map(r=>({...r, dependencies:JSON.parse(r.dependencies), status:r.status ?? (r.receipt?"error":"open")}));
+  // Internal dependencies track execution order, not reusable deliverables.
+  for(const card of cards){
+    if(card.receipt?.startsWith("orbit-step-") && card.status==="done") card.status="internal";
+  }
   const completed = new Set(cards.filter(c=>c.status==="done").map(c=>c.id));
-  return cards.map(c=>({...c, blocked:c.dependencies.filter(id=>!completed.has(id))}));
+  return cards.map(c=>({...c, blocked:c.receipt?.startsWith("orbit-step-") ? [] : c.dependencies.filter(id=>!completed.has(id))}));
 }
 
 function validateDependencies(id:string, deps:string[], cards:Card[]) {
@@ -40,6 +44,7 @@ function validateDependencies(id:string, deps:string[], cards:Card[]) {
     visited.add(key);
     const card = byId.get(key);
     requireValue(card,"前置任务不在当前群聊");
+    requireValue(!card.receipt?.startsWith("orbit-step-"),"过程记录不能作为前置任务，请选择最终报告");
     pending.push(...card.dependencies);
   }
 }
@@ -52,7 +57,7 @@ export function changeBoard(group:string, input:Record<string,unknown>):ReturnTy
     const cards=readBoard(group);
     if (input.action==="add" || input.action==="assign") {
       const {title,owner,dependencies=[]}=input;
-      requireValue(typeof title==="string" && title.trim() && title.length<=120 && !/(?<![a-z0-9_.+%-])[@＠][a-z0-9]/i.test(title),"任务限 120 字，请在负责人栏选择成员，正文不要再 @ 成员");
+      requireValue(typeof title==="string" && title.trim() && Array.from(title).length<=120 && !/(?<![a-z0-9_.+%-])[@＠][a-z0-9]/i.test(title),"任务限 120 字，请在负责人栏选择成员，正文不要再 @ 成员");
       requireValue(typeof owner==="string" && /^[a-z0-9][a-z0-9_-]*$/i.test(owner) &&
         db.prepare("SELECT 1 FROM conversation_agents WHERE conversation_id=? AND alias=?").get(group,owner),"负责人不在本群");
       requireValue(Array.isArray(dependencies) && dependencies.every(d=>typeof d==="string"),"前置任务格式错误");
@@ -73,6 +78,7 @@ export function changeBoard(group:string, input:Record<string,unknown>):ReturnTy
         requireValue(input.action==="dispatch" && ["open","error","cancelled"].includes(card.status),"任务已派发");
         requireValue(room.status!=="running" && !card.blocked.length,"请等待前置任务和当前群聊执行结束");
         requireValue(db.prepare("SELECT 1 FROM conversation_agents WHERE conversation_id=? AND alias=? AND status!='unavailable'").get(group,card.owner),"负责人已离开或不可用");
+        validateDependencies(card.id,card.dependencies,cards);
         const context=cards.filter(c=>card.dependencies.includes(c.id)).map(c=>(c.title+"："+(c.result??"")).replace(/[@＠]/g,"@ "));
         const result=sendMessage(group,["@"+card.owner+" "+card.title, ...context.map(s=>"前置回执摘录："+s)].join("\n"));
         requireValue("run" in result && result.run,"未成功派发到指定成员");

@@ -67,12 +67,18 @@ async function* runCodex(params: AdapterRunParams): AsyncIterable<AgentEvent> {
   let emittedText = "";
   let threadId = "";
 
+  function failTurn(error:string) {
+    if(completed) return;
+    failed=error;
+    completed=true;
+    queue.end();
+  }
+  void client.waitForClose().then(()=>failTurn("Codex 在返回完成状态前退出。"));
   const unsubscribe = client.onMessage((message) => {
     void handleCodexMessage({
       client,
       message,
       params,
-      queue,
       pushText(delta) {
         emittedText = `${emittedText}${delta}`;
         queue.push({ type: "text_delta", delta });
@@ -84,12 +90,8 @@ async function* runCodex(params: AdapterRunParams): AsyncIterable<AgentEvent> {
         completed = true;
         queue.end();
       },
-      markFailed(error) {
-        failed = error;
-        completed = true;
-        queue.end();
-      }
-    });
+      markFailed:failTurn
+    }).catch(()=>failTurn("Codex 消息处理失败。"));
   });
 
   try {
@@ -159,11 +161,13 @@ async function* runCodex(params: AdapterRunParams): AsyncIterable<AgentEvent> {
       yield event;
     }
 
+    if(params.signal.aborted){yield {type:"message_cancelled"};return;}
     if (failed) {
       yield { type: "message_error", error: failed };
       return;
     }
 
+    if(!emittedText.trim()){yield {type:"message_error",error:"Codex 未返回正文。"};return;}
     yield { type: "message_done" };
   } catch (error) {
     if (params.signal.aborted) {
@@ -178,7 +182,7 @@ async function* runCodex(params: AdapterRunParams): AsyncIterable<AgentEvent> {
   } finally {
     unsubscribe();
     if (threadId) {
-      await client.request("thread/unsubscribe", { threadId }).catch(() => undefined);
+      void client.request("thread/unsubscribe", { threadId }).catch(() => undefined);
     }
     client.close();
     await client.waitForClose().catch(() => undefined);
@@ -189,7 +193,6 @@ async function handleCodexMessage({
   client,
   message,
   params,
-  queue,
   pushText,
   getEmittedText,
   markCompleted,
@@ -198,7 +201,6 @@ async function handleCodexMessage({
   client: JsonRpcProcessClient;
   message: JsonRpcMessage;
   params: AdapterRunParams;
-  queue: AsyncEventQueue<AgentEvent>;
   pushText(delta: string): void;
   getEmittedText(): string;
   markCompleted(): void;
@@ -383,11 +385,11 @@ async function requestElicitation(params: AdapterRunParams, requestParams: Recor
         { id: "accept", label: "允许", description: "继续当前请求。" },
         { id: "decline", label: "拒绝", description: "拒绝该请求。" }
       ],
-      allowCustom: true
+      allowCustom: false
     }
   });
 
-  if (decision.kind !== "choice" || decision.selectedOptionIds.includes("decline")) {
+  if (decision.kind !== "choice" || decision.selectedOptionIds.length!==1 || decision.selectedOptionIds[0]!=="accept") {
     return { action: "decline" };
   }
 

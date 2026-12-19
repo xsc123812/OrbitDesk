@@ -1,3 +1,4 @@
+import {extractText} from "./opencode-text";
 import { childEnv } from "@/lib/security/env";
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -89,7 +90,7 @@ async function* runOpenCodeAdapter(params: AdapterRunParams): AsyncIterable<Agen
   }
 
   child.stderr.on("data", (data: Buffer) => {
-    stderr = `${stderr}${data.toString("utf8")}`;
+    stderr = (stderr+data.toString("utf8")).slice(-4096);
   });
   child.on("error", (error) => queue.fail(error));
   child.on("close", (code, signal) => {
@@ -282,12 +283,10 @@ class AgentHubAcpClient implements Client {
       return { outcome: { outcome: "cancelled" } };
     }
 
-    return {
-      outcome: {
-        outcome: "selected",
-        optionId: selectPermissionOption(request.options, decision.approved)
-      }
-    };
+    const kind=decision.approved ? "allow_once" : "reject_once";
+    const option=request.options.find(item=>item.kind===kind);
+    if(!option) return {outcome:{outcome:"cancelled"}};
+    return {outcome:{outcome:"selected",optionId:option.optionId}};
   }
 
   async sessionUpdate(notification: SessionNotification) {
@@ -335,11 +334,11 @@ class AgentHubAcpClient implements Client {
           { id: "accept", label: "继续", description: "已完成外部页面操作，继续当前 run。" },
           { id: "decline", label: "拒绝", description: "不继续该外部输入请求。" }
         ],
-        allowCustom: true
+        allowCustom: false
       }
     });
 
-    if (decision.kind !== "choice" || decision.selectedOptionIds.includes("decline")) {
+    if (decision.kind !== "choice" || decision.selectedOptionIds.length!==1 || decision.selectedOptionIds[0]!=="accept") {
       return { action: "decline" };
     }
 
@@ -407,7 +406,7 @@ function eventFromSessionUpdate(update: SessionUpdate): AgentEvent | null {
   ];
 
   if (textEventTypes.includes(update.sessionUpdate)) {
-    const text = extractText(raw.content);
+    const text = extractText(raw);
 
     if (text) {
       return { type: "text_delta", delta: text };
@@ -427,77 +426,6 @@ function eventFromSessionUpdate(update: SessionUpdate): AgentEvent | null {
 
 function endQueueAfterPendingUpdates(queue: AsyncEventQueue<AgentEvent>) {
   setTimeout(() => queue.end(), OPENCODE_QUEUE_SETTLE_MS);
-}
-
-function extractText(value: unknown): string {
-  if (typeof value === "string") {
-    return value;
-  }
-
-  if (!value || typeof value !== "object") {
-    return "";
-  }
-
-  if (Array.isArray(value)) {
-    return value.map(extractText).join("");
-  }
-
-  const record = value as Record<string, unknown>;
-
-  if (typeof record.text === "string") {
-    return record.text;
-  }
-
-  if (typeof record.value === "string") {
-    return record.value;
-  }
-
-  if (typeof record.delta === "string") {
-    return record.delta;
-  }
-
-  if (typeof record.textDelta === "string") {
-    return record.textDelta;
-  }
-
-  if (typeof record.response === "string") {
-    return record.response;
-  }
-
-  if (typeof record.assistantMessage === "string") {
-    return record.assistantMessage;
-  }
-
-  if (typeof record.answer === "string") {
-    return record.answer;
-  }
-
-  if (typeof record.body === "string") {
-    return record.body;
-  }
-
-  if (record.content) {
-    return extractText(record.content);
-  }
-
-  if (record.message) {
-    return extractText(record.message);
-  }
-
-  if (record.output) {
-    return extractText(record.output);
-  }
-
-  if (record.result) {
-    return extractText(record.result);
-  }
-
-  if (record.data && typeof record.data === "object") {
-    return extractText(record.data);
-  }
-
-  console.error("[opencode] extractText could not find text field. Available keys:", Object.keys(record).join(", "));
-  return "";
 }
 
 function actionForToolCall(toolCall: ToolCallUpdate) {
@@ -555,20 +483,6 @@ function pathFromToolCall(toolCall: ToolCallUpdate) {
 
 function optionsSummary(options: PermissionOption[]) {
   return options.map((option) => `${option.name} (${option.kind})`).join(", ");
-}
-
-function selectPermissionOption(options: PermissionOption[], approved: boolean) {
-  const preferredKinds = approved ? ["allow_once", "allow_always"] : ["reject_once", "reject_always"];
-
-  for (const kind of preferredKinds) {
-    const option = options.find((candidate) => candidate.kind === kind);
-
-    if (option) {
-      return option.optionId;
-    }
-  }
-
-  return options[0]?.optionId ?? "";
 }
 
 function choiceOptionsFromElicitation(request: CreateElicitationRequest) {

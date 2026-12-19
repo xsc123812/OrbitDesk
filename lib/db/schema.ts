@@ -151,6 +151,7 @@ export const agentSkills = sqliteTable(
 export const agentRuns = sqliteTable(
   "agent_runs",
   {
+    assistantMessageId: text("assistant_message_id"),
     id: text("id").primaryKey(),
     conversationId: text("conversation_id")
       .notNull()

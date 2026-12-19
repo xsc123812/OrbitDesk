@@ -62,7 +62,7 @@ export async function processGroupMessage(
 
   const validation = validatePlan(plan, context.roster);
   if (!validation.ok) {
-    await handleValidationError(conversationId, userMessageId, validation.error);
+    await handleValidationError(conversationId, validation.error);
     return;
   }
 
@@ -179,7 +179,7 @@ async function handleChat(
   });
 }
 
-async function handleValidationError(conversationId: string, userMessageId: string, error: string) {
+async function handleValidationError(conversationId: string, error: string) {
   const db = getDb();
   const now = Date.now();
   const messageId = crypto.randomUUID();
@@ -384,7 +384,7 @@ async function dispatchRunnableTasks(
     }
 
     try {
-      const { runId: agentRunId, messageId } = invokeAgentForTask({
+      const { runId: agentRunId } = invokeAgentForTask({
         conversationId,
         task: task as unknown as OrchestratorTaskRecord,
         workspacePath

@@ -21,4 +21,4 @@
 
 使用 Node.js 24，依次运行 `npm ci`、`npm run build`、`npm run typecheck`、`npm run test:security`、`npm run test:orbit`。测试使用独立临时数据库、模拟助手和虚构密钥。不会验证真实模型的授权和答复。
 
-本次 npm audit 剩余 5 项低危报告，集中在 @lobehub/icons 引入的 KaTeX 依赖链。未采用 npm 建议的跨主版本降级。
+已将 micromark-extension-math 使用的 KaTeX 固定到 0.18.10。更新后的锁文件通过 npm audit，当前报告为 0 项。安装仍可能提示 @emoji-mart/react 的 React 对等依赖版本范围未覆盖 React 19。

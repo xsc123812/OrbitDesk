@@ -1,4 +1,4 @@
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { orchestratorTasks } from "@/lib/db/schema";
 import { publishConversationEvent } from "@/lib/conversations/stream-bus";

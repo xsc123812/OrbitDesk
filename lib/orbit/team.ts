@@ -60,7 +60,7 @@ function roster(group:string){
 function nextTask(text:string){
   const line=text.trim().split(/\r?\n/).pop()?.trim() ?? "";
   if(!line.startsWith("HANDOFF")) return null;
-  const match=/^HANDOFF @([a-z0-9_-]+) (.{1,120})$/i.exec(line);
+  const match=/^HANDOFF @([a-z0-9_-]+) (.{1,120})$/iu.exec(line);
   if(!match || !match[2].trim()) throw new ApiError("交接格式无效，已停止。");
   return {to:match[1].toLowerCase(),task:match[2].trim()};
 }
@@ -107,7 +107,7 @@ function launch(group:string,state:TeamState,task:string,history:Receipt[],paren
 function advance(group:string,state:TeamState,id:string,task:string,history:Receipt[]){
   const current=currentTeam(group);
   if(current?.id!==state.id || current.receipt!==state.receipt || current.status!=="running") return;
-  const end=(status:TeamState["status"],note:string)=>save(group,{...state,status,note});
+  const end=(status:TeamState["status"],note:string)=>{save(group,{...state,status,note})};
   try{
     const msg=getDb().select().from(messages).where(eq(messages.id,state.receipt)).get();
     if(msg?.status==="cancelled") return end("stopped","已取消，停止交接。");
@@ -125,9 +125,16 @@ function advance(group:string,state:TeamState,id:string,task:string,history:Rece
           getDb().insert(messages).values({id:messageId,conversationId:group,role:"assistant",agentId:msg.agentId,
             authorName:msg.authorName,authorConversationAgentId:msg.authorConversationAgentId,
             content,status:"done",createdAt:Date.now()+2}).run();
+          // Publish only the accepted report as a reusable board result.
+          connection().prepare("UPDATE orbit_tasks SET receipt=?, dependencies='[]' WHERE group_id=? AND id=? AND receipt=?")
+            .run(messageId,group,id,state.receipt);
           save(group,{...state,flow,status:"done",note:"@"+flow.lead+" 已汇报，待你处理"});
         }).immediate();
-        publishConversationEvent(group,{type:"message_replace",messageId,content,status:"done"});
+        publishConversationEvent(group,{type:"message_replace",messageId,content,status:"done",
+          message:{id:messageId,author:msg.authorName,avatar:flow.lead,tone:"agent",body:content,status:"done",
+            time:new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}),
+            authorConversationAgentId:msg.authorConversationAgentId??undefined}
+        });
         return;
       }
       const updated={...state,flow,owner:outcome.owner,note:outcome.note,turn:state.turn+1};
@@ -144,10 +151,15 @@ function advance(group:string,state:TeamState,id:string,task:string,history:Rece
     if(!next) return /(?:^|\n)DONE$/.test(output)
       ? end("done","成员已结束交接，请核对群内结果。")
       : end("stopped","未收到明确交接或完成标记，请核对群内结果。");
-    if(next.to===state.owner || history.some(h=>h.owner===next.to && h.task===next.task))
+    const trail=[...history,{owner:state.owner,task,output:output.slice(-2600)}];
+    const evidence=(h:Receipt)=>h.output.replace(/(?:^|\n)HANDOFF[^\n]*$/,"").trim().slice(-2400);
+    const latest=evidence(trail[trail.length-1]);
+    // A return for review needs new evidence, not just another HANDOFF line.
+    const repeated=trail.some(h=>h.owner===next.to && h.task===next.task) &&
+      (!latest || history.some(h=>evidence(h)===latest));
+    if(next.to===state.owner || repeated)
       return end("stopped","检测到自我交接或重复任务，已停止。");
     const updated={...state,turn:state.turn+1,owner:next.to,note:"@"+state.owner+" → @"+next.to};
-    const trail=[...history,{owner:state.owner,task,output:output.slice(-2600)}];
     connection().transaction(()=>launch(group,updated,next.task,trail,id)).immediate();
   }catch(e){
     end("error",e instanceof ApiError || e instanceof WorkflowError?e.message:"交接失败，请查看群内记录。");
@@ -167,7 +179,7 @@ export function changeTeam(group:string,input:Record<string,unknown>){
     if(last?.status==="running") throw new ApiError("已有协作正在进行。");
     const {goal,owner,limit}=input;
     const delegated=input.mode==="delegate";
-    if(input.action!=="start" || typeof goal!=="string" || !goal.trim() || goal.length>120 ||
+    if(input.action!=="start" || typeof goal!=="string" || !goal.trim() || Array.from(goal).length>120 ||
       typeof owner!=="string" || typeof limit!=="number" || !Number.isInteger(limit) || (delegated ? limit<4 || limit>16 : limit<2 || limit>8))
       throw new ApiError("请指定负责人和 120 字以内的目标。分工验收限 4 至 16 轮，交接限 2 至 8 轮。");
     const now=Date.now();

@@ -117,12 +117,9 @@ export const MessageBubble = memo(function MessageBubble({ message, roster, onRe
 }, messagePropsEqual);
 
 function messagePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): boolean {
-  if (prev.message.id !== next.message.id) return false;
-  if (prev.message.body !== next.message.body) return false;
-  if (prev.message.status !== next.message.status) return false;
-  if ((prev.message.interactions?.length ?? 0) !== (next.message.interactions?.length ?? 0)) return false;
-  if (prev.roster !== next.roster) return false;
-  return true;
+  return prev.message === next.message && prev.roster === next.roster &&
+    prev.onRespondInteraction === next.onRespondInteraction && prev.onStopAgent === next.onStopAgent &&
+    prev.onRegenerate === next.onRegenerate;
 }
 
 async function noopRespond() {

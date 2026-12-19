@@ -71,7 +71,7 @@ async function* runFakeAdapterForParams(params: AdapterRunParams): AsyncIterable
     await delay(300,params.signal);
     const first=latestUserMessage.includes("第 1/");
     const passBack=latestUserMessage.includes("用户目标：三轮返工");
-    const output=passBack && latestUserMessage.includes("第 2/") ? "需要补充证据。\nHANDOFF @codex 补充测试证据" :
+    const output=passBack && latestUserMessage.includes("第 2/") ? "需要补充证据。\nHANDOFF @codex 三轮返工" :
       passBack && latestUserMessage.includes("第 3/") && latestUserMessage.includes("需要补充证据") ? "证据已补齐。\nDONE" :
       first ? "已拆分需求。\nHANDOFF @deepseek 复核接口" :
       latestUserMessage.includes("复核接口") && latestUserMessage.includes("已拆分需求") ? "已核对交接内容。\nDONE" : "PAUSE";

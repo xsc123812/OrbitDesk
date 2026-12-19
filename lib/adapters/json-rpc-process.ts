@@ -31,6 +31,7 @@ type PendingRequest = {
 export class JsonRpcProcessClient {
   private child: ChildProcessWithoutNullStreams;
   private nextId = 1;
+  private closed = false;
   private stdoutBuffer = "";
   private pending = new Map<number | string, PendingRequest>();
   private listeners = new Set<(message: JsonRpcMessage) => void>();
@@ -70,6 +71,7 @@ export class JsonRpcProcessClient {
 
     this.closePromise = new Promise((resolve) => {
       this.child.on("close", () => {
+        this.closed = true;
         for (const request of this.pending.values()) {
           request.reject(new Error("JSON-RPC process closed."));
         }
@@ -78,6 +80,7 @@ export class JsonRpcProcessClient {
       });
     });
 
+    this.child.stdin.on("error", () => this.close());
     this.child.on("error", (error) => {
       for (const request of this.pending.values()) {
         request.reject(error);
@@ -98,6 +101,7 @@ export class JsonRpcProcessClient {
   }
 
   request(method: string, params?: unknown) {
+    if(this.closed || this.child.killed || !this.child.stdin.writable) return Promise.reject(new Error("JSON-RPC process closed."));
     const id = this.nextId++;
     const message: JsonRpcRequest = params === undefined
       ? { jsonrpc: "2.0", id, method }

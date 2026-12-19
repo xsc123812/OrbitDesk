@@ -255,6 +255,7 @@ function migrate(database: Database.Database) {
   ensureAgentExternalSessionsV2Migration(database);
   ensureMessagesV2Migration(database);
   ensureAgentRunsV2Column(database);
+  ensureColumn(database,"agent_runs","assistant_message_id","TEXT");
 }
 
 function ensureColumn(database: Database.Database, table: string, column: string, definition: string) {
