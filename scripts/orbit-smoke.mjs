@@ -63,6 +63,12 @@ try{
   const teamRoom=await room("group");
   const start={action:"start",group:teamRoom,goal:"核对接口",owner:"codex",limit:4};
   await request("messages",{conversationId:teamRoom,content:"/room @codex @dsh"},201);
+  const aliasRoom=await room("group");
+  await request("messages",{conversationId:aliasRoom,content:"/room @codex @deepseek"},201);
+  const named=await request("messages",{conversationId:aliasRoom,content:"＠dsh @deepseek 请复核 mail@example.com"},201);
+  assert.ok(named.run?.assistantMessageId);
+  assert.equal(named.messages.find(m=>m.id===named.run.assistantMessageId)?.author,"DeepSeek Harness");
+  console.log("PASS: fullwidth group alias, duplicate mention, email ignored");
   await request("team",{...start,limit:9},400);
   await request("team",{...start,owner:"outsider"},400);
   const initial=await request("team",start);

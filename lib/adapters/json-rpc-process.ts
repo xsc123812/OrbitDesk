@@ -53,7 +53,8 @@ export class JsonRpcProcessClient {
       windowsHide: true
     });
 
-    this.child.stdout.on("data", (data: Buffer) => this.readStdout(data.toString("utf8")));
+    this.child.stdout.setEncoding("utf8");
+    this.child.stdout.on("data", (data: string) => this.readStdout(data));
     this.child.stderr.on("data", (data: Buffer) => {
       const text = data.toString("utf8").trim();
 

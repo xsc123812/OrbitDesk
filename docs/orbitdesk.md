@@ -26,6 +26,14 @@ Conflux 的 README 标注 MIT，当前基线没有独立 LICENSE 文件，保留
 - 每轮复用原有 startAgentRun，传递关联回执并自动写入 orbit_tasks。最新协作状态写入 orbit_teams。运行期间不允许第二轮协作抢占同群。重复分配、自我交接、未知成员、执行失败或取消会中止接力。手动停止绑定本次协作 ID 和执行 ID，旧按钮无法取消新任务。
 - 仅面向单机单服务进程。服务意外退出后，下次查询会检查旧进程，确认已退出时标记中断，不自动重放。停止不会回滚已执行的文件改动。手动清单仍需点击派发。
 
+## DeepSeek 桌面身份与网络
+
+[官方 headless 说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md)记录了桌面登录与命令行默认配置的差异。OrbitDesk 通过 --patch 临时加载 config/deepseek-desktop.yml，交由 Harness 自己使用账号和授权服务，不导出密钥。配置匹配本机桌面当前使用的 deepseek-account / deepseek-flash；不会自动跟随以后桌面切换模型。ORBIT_DSH_AUTH=api 可跳过覆盖。
+
+网络选项仅传给 DeepSeek 子进程。启用系统受信任 CA，优先使用现有 HTTPS_PROXY。否则读取当前 Windows 用户已启用的单一回环代理地址。保留 TLS 校验，不更改注册表。遇到登录失败与传输错误时分别提示。
+
+真实回归测试需先构建，明确设置 ORBIT_CODEX 和 ORBIT_DSH_EXE 为两个可执行文件的路径，然后运行 node scripts/orbit-live.mjs --live。此脚本会使用真实额度，以独立临时目录和数据库在 33427 端口启动服务。仅验证点对点交接链路，算式与验证码需对照输出复核。常规测试继续使用模拟模式。
+
 ## 使用与验证
 
 - 服务绑定 127.0.0.1:3217。浏览器只在本机使用，不应做公网映射或共享给不可信用户。API 中间件限制 Host 和跨站请求，不提供多用户身份验证。

@@ -15,6 +15,13 @@
 .orbit-team {background:#e5f2ef;border-radius:10px;padding:8px}
 .orbit-team strong {font-size:12px}
 .orbit-team .stop-team {color:#952617;border-color:#d5a8a1}
+.quick-mentions {display:flex; gap:6px; overflow:auto; padding-bottom:8px}
+.quick-mentions button {flex:none;padding:4px 10px;color:#155f5e;background:#edf6f4;border:1px solid #d8eae7;border-radius:16px;font-size:12px}
+.quick-mentions button:hover,.quick-mentions .mentioned {background:#116a61;color:white}
+.mention-menu {position:absolute;bottom:calc(100% + 4px);left:0;z-index:30;width:min(340px,100%);padding:5px;background:white;box-shadow:var(--shadow-md);border:1px solid var(--border);border-radius:14px;max-height:180px;overflow:auto}
+.mention-menu button {display:flex;width:100%;padding:8px 12px;justify-content:space-between;align-items:center;border-radius:9px}
+.mention-menu button:hover,.mention-menu [aria-selected=true] {background:#e6f4ef;color:#0c625a}
+.mention-menu small {color:#57746c}
 .orbit p {color:#ac3323}
 .sidebar .brand-title {color:#105f5d;font-style:normal;letter-spacing:-1px}
 .sidebar .brand-title:before {content:"◉";margin-right:8px;color:#168578}

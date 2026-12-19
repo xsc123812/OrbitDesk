@@ -2,6 +2,7 @@
 
 import { ArrowUp, FileUp, FolderGit2, ImagePlus, Loader2, Square, X } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { groupMentions } from "@/lib/agents/mention";
 import { SlashCommandPanel } from "@/components/chat/SlashCommandPanel";
 import type { AttachmentReference } from "@/lib/conversations/types";
 import type { SkillSummary } from "@/lib/skills/types";
@@ -60,11 +61,46 @@ export function Composer({
   const [isSelectingWorkspace, setIsSelectingWorkspace] = useState(false);
   const contentRef = useRef(content);
   const attachmentsRef = useRef(attachments);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [caret,setCaret]=useState(0);
+  const [picked,setPicked]=useState(0);
+  const [dismissed,setDismissed]=useState(false);
+  const [composing,setComposing]=useState(false);
+  const people=isGroup ? rosterAliases??[] : [];
+  const selected=groupMentions(content,people);
+  const token=content.slice(0,caret).match(/(?<![a-zA-Z0-9_.+%-])[@＠]([a-zA-Z0-9_-]*)$/);
+  const query=token?.[1].toLowerCase();
+  const prefix=people.filter(a=>query!==undefined && (a.toLowerCase().startsWith(query) ||
+    (a==="deepseek" && "dsh".startsWith(query))));
+  const options=prefix.length ? prefix : people.filter(a=>query && a.toLowerCase().includes(query));
+  const menu=!!token && options.length>0 && !dismissed && !composing &&
+    !(options.length===1 && options[0]===query);
+  const index=picked%Math.max(1,options.length);
+  useEffect(()=>{
+    if(menu) document.getElementById("orbit-option-"+index)?.scrollIntoView({block:"nearest"});
+  },[menu,index]);
+
+  function insertMember(alias:string){
+    const el=input.current;
+    if(!el) return;
+    const start=menu ? caret-token![0].length : el.selectionStart;
+    const end=menu ? caret+(content.slice(caret).match(/^[a-z0-9_-]*/i)?.[0].length??0) : el.selectionEnd;
+    const before=content.slice(0,start);
+    const after=content.slice(end);
+    const left=before+(before && !/\s$/.test(before)?" ":"")+"@"+alias+" ";
+    const value=left+after.replace(/^ /,"");
+    contentRef.current=value;
+    setContent(value);
+    setValidationError(null);
+    setCaret(left.length);
+    setDismissed(true);
+    requestAnimationFrame(()=>{el.focus();el.setSelectionRange(left.length,left.length)});
+  }
   const displayWorkspace = workspacePath ?? "未选择";
   const placeholder = isGroup
     ? isNewConversation
       ? "@claude-code @codex 帮我并行做设置页 UI 和接口校验"
-      : "继续对话，@ 已入群 Agent 的 alias"
+      : "点击成员点名，或输入 @ 搜索群成员"
     : isNewConversation
       ? "@claude-code 帮我 review 当前分支改动"
       : "继续补测试、帮我 review 这段代码，或整理当前产物到工作区";
@@ -127,7 +163,7 @@ export function Composer({
     setValidationError(null);
 
     if (isGroup && !isNewConversation && rosterAliases && rosterAliases.length > 0) {
-      const mentions = extractMentions(content);
+      const mentions = groupMentions(content,rosterAliases);
       const normalizedRosterAliases = rosterAliases.map((alias) => alias.toLowerCase());
       const unknown = mentions.filter((m) => !normalizedRosterAliases.includes(m));
       if (unknown.length > 0) {
@@ -230,7 +266,7 @@ export function Composer({
         <span>
           {isSending
             ? "正在发送..."
-            : validationError ?? attachmentError ?? error ?? "Cmd+Enter 发送"}
+            : validationError ?? attachmentError ?? error ?? "Ctrl / ⌘ + Enter 发送"}
         </span>
       </div>
       <form className="composer-shell" onSubmit={handleSubmit}>
@@ -254,16 +290,49 @@ export function Composer({
             ))}
           </div>
         ) : null}
+        {people.length>0 && <div className="quick-mentions" aria-label="快捷点名">
+          {people.map(alias=><button type="button" key={alias} disabled={disabled}
+            title={"插入 @"+alias} className={selected.includes(alias)?"mentioned":""}
+            onMouseDown={e=>e.preventDefault()} onClick={()=>insertMember(alias)}>@{alias}</button>)}
+        </div>}
+        {menu && <div id="orbit-mentions" role="listbox" aria-label="群成员" className="mention-menu">
+          {options.map((alias,i)=><button type="button" role="option" key={alias}
+            id={"orbit-option-"+i} aria-selected={i===index} tabIndex={-1}
+            onMouseDown={e=>e.preventDefault()} onClick={()=>insertMember(alias)}>
+            @{alias}{i===index && <small>Enter / Tab 选中</small>}</button>)}
+        </div>}
         <textarea
+          ref={input}
+          aria-label="聊天消息"
+          aria-autocomplete={isGroup?"list":undefined}
+          aria-controls={menu?"orbit-mentions":undefined}
+          aria-activedescendant={menu?"orbit-option-"+index:undefined}
+          onCompositionStart={()=>setComposing(true)}
+          onCompositionEnd={()=>setComposing(false)}
+          onBlur={()=>setDismissed(true)}
+          onSelect={e=>setCaret(e.currentTarget.selectionStart)}
           disabled={disabled}
           onChange={(event) => {
             contentRef.current = event.target.value;
             setContent(event.target.value);
+            setCaret(event.target.selectionStart);
+            setDismissed(false);
+            setPicked(0);
             if (validationError) {
               setValidationError(null);
             }
           }}
           onKeyDown={(event) => {
+            if(composing || event.nativeEvent.isComposing || event.keyCode===229) return;
+            if(menu && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey){
+              if(event.key==="ArrowDown" || event.key==="ArrowUp"){
+                event.preventDefault();
+                setPicked((index+(event.key==="ArrowDown"?1:-1)+options.length)%options.length);
+                return;
+              }
+              if(event.key==="Escape"){event.preventDefault();setDismissed(true);return}
+              if(event.key==="Enter" || event.key==="Tab"){event.preventDefault();insertMember(options[index]);return}
+            }
             if (showSlashPanel) {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
@@ -292,6 +361,7 @@ export function Composer({
             }
 
             if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+              event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }
           }}
@@ -374,11 +444,6 @@ function parseKnownSkillCommand(text: string, skills: SkillSummary[]) {
     slug,
     input: match[2]?.trim() ?? ""
   };
-}
-
-function extractMentions(text: string): string[] {
-  const matches = text.match(/@[a-zA-Z0-9_-]+/g);
-  return matches ? matches.map((m) => m.slice(1).toLowerCase()) : [];
 }
 
 function formatBytes(size: number) {

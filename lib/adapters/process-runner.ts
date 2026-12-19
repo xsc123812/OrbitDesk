@@ -82,14 +82,14 @@ export function runProcess(command: string, args: string[], options: RunProcessO
       options.signal?.addEventListener("abort", abortListener, { once: true });
     }
 
-    child.stdout.on("data", (data: Buffer) => {
-      const chunk = data.toString("utf8");
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
       stdout += chunk;
       options.onStdout?.(chunk);
     });
 
-    child.stderr.on("data", (data: Buffer) => {
-      const chunk = data.toString("utf8");
+    child.stderr.on("data", (chunk: string) => {
       stderr += chunk;
       options.onStderr?.(chunk);
     });

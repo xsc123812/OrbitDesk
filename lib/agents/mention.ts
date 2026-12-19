@@ -14,7 +14,13 @@ export type RosterParseResult =
   | { ok: true; mentions: RosterMention[] }
   | { ok: false; error: string };
 
-const mentionPattern = /@([a-zA-Z0-9][a-zA-Z0-9_-]*)/g;
+const mentionPattern = /(?<![a-zA-Z0-9_.+%-])[@＠]([a-zA-Z0-9][a-zA-Z0-9_-]*)/g;
+
+export function groupMentions(content:string, roster:string[]) {
+  const known=new Set(roster.map(a=>a.toLowerCase()));
+  const names=Array.from(content.matchAll(mentionPattern),m=>m[1].toLowerCase());
+  return [...new Set(names.map(a=>known.has(a)?a:normalizeMention(a)))];
+}
 
 const aliases: Record<string, string> = {
   claude: "claude-code",
@@ -89,7 +95,7 @@ export function parseAgentAliasMentions(
   content: string,
   rosterAliases: string[]
 ): { ok: true; aliases: string[] } | { ok: false; error: string } {
-  const rawAliases = [...content.matchAll(mentionPattern)].map((match) => match[1].toLowerCase());
+  const rawAliases = groupMentions(content,rosterAliases);
   const normalizedRosterAliases = rosterAliases.map((alias) => alias.toLowerCase());
 
   if (rawAliases.length === 0) {

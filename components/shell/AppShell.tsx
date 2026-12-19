@@ -938,7 +938,7 @@ export function AppShell() {
           isGroup={isGroup}
           isNewConversation={isNewConversation}
           isRunning={isActiveConversationRunning}
-          rosterAliases={roster.map((r) => r.alias)}
+          rosterAliases={isNewConversation ? availableAgents.filter(a=>!["agent-creator","skill-creator"].includes(a.slug)).map(a=>a.slug) : roster.map(r=>r.alias)}
           workspacePath={activeConversation?.workspacePath ?? draftWorkspacePath}
           onSend={sendMessage}
           onStop={stopMessage}

@@ -1,6 +1,20 @@
 # 本机验收记录
 
-## DeepSeek 与自主协作更新
+## 真实群聊验证 · Codex → DeepSeek Harness → Codex
+
+在独立空工作目录和临时 SQLite 中对生产构建运行 scripts/orbit-live.mjs --live。首位由测试指定，后续接手人及任务由模型生成。未在普通会话库中插入测试记录。
+
+| 轮次 | 成员 | 实际结果 |
+| --- | --- | --- |
+| 1 | Codex | 选择 347，派给 @deepseek 计算 347 × 7 + 13，要求生成两位校验码。 |
+| 2 | DeepSeek Harness | 计算 2429 + 13 = 2442，自选校验码 42，发出 HANDOFF @codex 请求复核。 |
+| 3 | Codex | 复述 2442 和校验码 42，输出 DONE。 |
+
+脚本检查最终状态 done、三条回执的责任人顺序、前置依赖 ID 和明确的交接指令。手工复核计算与校验码一致。首次实测暴露 headless 的桌面登录和网络问题，应用级修复后重测通过。这验证了真实对话和双向交接，未测试真实文件写入或无人监督的复杂项目。
+
+Edge 验证通过成员按钮、@de 优先匹配 DeepSeek、Tab、全角 ＠、方向键、Enter 和 Esc。模拟接口测试通过 @dsh 别名、同人重复点名去重和邮箱排除。
+
+## DeepSeek 与自主协作更新（早期模拟测试）
 
 - 真实 Windows 启动器从桌面快捷方式定位 DeepSeek Harness。官方 headless --help 与 OrbitDesk 健康检查通过。创建了 Harness 默认 headless 配置，没有读取凭据或提交模型请求。
 - 使用独立测试数据库和模拟成员在 Edge 中组建 Codex、DeepSeek Harness 群，点击自主协作，确认两名负责人、两条回执和终止状态。
