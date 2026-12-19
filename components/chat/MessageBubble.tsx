@@ -43,6 +43,8 @@ export const MessageBubble = memo(function MessageBubble({ message, roster, onRe
   const canStop =
     message.status === "running" && message.authorConversationAgentId && onStopAgent;
 
+  if(tone==="user" && /^\/room(?:\s+@[\w-]+){2,}$/.test(message.body)) return <div className="orbit-event">已建群 · {message.body.slice(6)}</div>;
+  if(message.id.startsWith("orbit-step-") && message.status==="done" && !message.interactions?.length && !message.artifacts?.length && !message.artifact) return <details className="orbit-event step"><summary>{senderName} · 过程记录</summary><RichText text={message.body}/></details>;
   return (
     <div className={`message-row ${tone}`}>
       {tone !== "user" ? (

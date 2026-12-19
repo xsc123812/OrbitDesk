@@ -24,6 +24,7 @@ type SkillCreatorPreviewState = {
 };
 
 type MessageStreamProps = {
+  taskPanel?: React.ReactNode;
   agentCreatorPreview?: AgentCreatorPreviewState;
   conversation: ConversationSummary | null;
   draftWorkspacePath?: string;
@@ -51,6 +52,7 @@ type MessageStreamProps = {
 };
 
 export function MessageStream({
+  taskPanel,
   agentCreatorPreview,
   conversation,
   draftWorkspacePath,
@@ -85,6 +87,7 @@ export function MessageStream({
   const workspacePath = conversation?.workspacePath ?? draftWorkspacePath;
   const threadRef = useRef<HTMLDivElement>(null);
   const prevScrollHeight = useRef(0);
+  const latestId = messages.at(-1)?.id;
 
   const handleScroll = useCallback(() => {
     const el = threadRef.current;
@@ -100,12 +103,21 @@ export function MessageStream({
     const el = threadRef.current;
     if (!el) return;
 
-    const newScrollHeight = el.scrollHeight;
-    const heightDiff = newScrollHeight - prevScrollHeight.current;
-    if (heightDiff > 0 && prevScrollHeight.current > 0) {
-      el.scrollTop = heightDiff;
+    if (prevScrollHeight.current) {
+      if (!isLoadingMore) {
+        el.scrollTop += el.scrollHeight - prevScrollHeight.current;
+        prevScrollHeight.current = 0;
+      }
+      return;
     }
-  }, [messages.length]);
+    if (isGroup && !isLoading && !isLoadingMore && latestId) {
+      const frame=requestAnimationFrame(()=>{
+        const last=el.querySelector(".message-thread")?.lastElementChild;
+        if(last) last.scrollIntoView({block:latestId.startsWith("orbit-report-")?"start":"nearest"});
+      });
+      return ()=>cancelAnimationFrame(frame);
+    }
+  }, [latestId,isGroup,isLoading,isLoadingMore]);
 
   return (
     <div className="message-stream">
@@ -115,7 +127,7 @@ export function MessageStream({
           <div className="header-meta">
             <span>
               {isGroup
-                ? conversation?.title ?? "群聊"
+                ? (roster?.length ? roster.length+" 位成员" : "群聊")
                 : conversation?.lockedAgent
                   ? `${conversation.lockedAgent.name} 已锁定`
                   : "空白单聊"}
@@ -137,16 +149,17 @@ export function MessageStream({
           </button>
         </div>
       </header>
+      {taskPanel}
 
-      <div className="message-area">
+      <div className="message-area" onScroll={handleScroll} ref={threadRef}>
         {isLoading ? (
           <div className="message-thread">
             <div className="empty-state">正在加载会话...</div>
           </div>
         ) : isNew ? (
-          <ConversationSetup view={isGroup ? "new-group" : "new-single"} />
+          isGroup ? null : <ConversationSetup view="new-single" />
         ) : (
-          <div className="message-thread" onScroll={handleScroll} ref={threadRef}>
+          <div className="message-thread">
             {hasMoreMessages ? (
               <div className="load-more-hint">
                 {isLoadingMore ? (

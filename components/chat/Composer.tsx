@@ -362,7 +362,7 @@ export function Composer({
             }
           }}
           placeholder={placeholder}
-          rows={3}
+          rows={isGroup ? 2 : 3}
           value={content}
         />
         <div className="composer-toolbar">

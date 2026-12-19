@@ -66,7 +66,7 @@ export function ContextPanel({
         <GripVertical size={14} />
       </div>
       <div className="context-topbar">
-        <h2>{mode === "terminal" ? "Terminal" : isGroup ? "群聊上下文" : "当前上下文"}</h2>
+        <h2>{mode === "terminal" ? "Terminal" : isGroup ? "团队概览" : "当前上下文"}</h2>
         {mode === "terminal" ? (
           <button aria-label="关闭终端视图" className="icon-button" onClick={onCloseTerminal} type="button">
             <X size={15} />
@@ -100,18 +100,18 @@ function NewConversationContext({
   draftWorkspacePath?: string;
   isGroup: boolean;
 }) {
-  const systemAgents = availableAgents.filter((agent) => agent.isSystem);
+  const systemAgents = availableAgents.filter((agent) => agent.isSystem && (!isGroup || !["agent-creator","skill-creator"].includes(agent.slug)));
   const customAgents = availableAgents.filter((agent) => !agent.isSystem);
 
   return (
     <div className="context-content">
       <section className="context-section">
-        <div className="section-title">初始化规则</div>
+        <div className="section-title">{isGroup?"组建团队":"初始化规则"}</div>
         <div className="status-card">
           <span className="status-dot idle" />
           <div>
-            <strong>{isGroup ? "等待多个 @Agent" : "等待一个 @Agent"}</strong>
-            <p>{isGroup ? "Orchestrator 仅在 UI 中自动展示" : "发送成功后锁定当前 Agent"}</p>
+            <strong>{isGroup ? "选择两位或更多成员" : "等待一个 @Agent"}</strong>
+            <p>{isGroup ? "建群后即可自动分工或手动指派" : "发送成功后锁定当前 Agent"}</p>
           </div>
         </div>
       </section>
@@ -357,56 +357,37 @@ function formatWorkspace(workspacePath: string) {
   return workspacePath.split(/[\\/]/).filter(Boolean).pop() ?? workspacePath;
 }
 
+const taskLabels:Record<string,string>={pending:"排队中",running:"执行中",done:"已回执",open:"待派发",blocked:"待前置完成",error:"失败",cancelled:"已取消",awaiting_interaction:"等你确认"};
+
 function GroupContext({ roster, tasks }: { roster: RosterItem[]; tasks: GroupTask[] }) {
   return (
     <div className="context-content">
       <section className="context-section">
-        <div className="section-title">参与上下文</div>
+        <div className="section-title">群成员</div>
         <div className="agent-stack-card">
           {roster.map((member) => (
             <RosterAgentState key={member.id} member={member} />
           ))}
-          <AgentState detail="调度中" name="Orchestrator" slug="orchestrator" />
+
         </div>
       </section>
       <section className="context-section">
-        <div className="section-title">任务分派</div>
+        <div className="section-title">任务进度{tasks.length>12?" · 最近 12 项":""}</div>
         {tasks.length === 0 ? (
-          <p className="context-note">暂无任务</p>
+          <p className="context-note">分工后可在这里查看进度</p>
         ) : (
-          tasks.map((task) => {
-            const assignee = roster.find((member) => member.alias === task.assigneeAlias);
-
-            return (
-              <div className={`task-card compact ${task.status}`} key={task.id}>
-                <strong>{task.id}</strong>
-                <p>
-                  {assignee ? `${assignee.displayName}（@${assignee.alias}）` : `@${task.assigneeAlias}`} · {task.description.slice(0, 40)}
-                  {task.description.length > 40 ? "..." : ""}
-                </p>
-                <em>
-                  {task.status === "awaiting_interaction" ? "等待交互" : task.status}
-                  {task.error ? ` · ${task.error}` : ""}
-                </em>
-              </div>
-            );
-          })
+          tasks.slice(0,12).map(task=>(
+            <details className="orbit-progress" key={task.id}>
+              <summary>
+                <span>@{task.assigneeAlias}</span>
+                <b data-state={task.status}>{taskLabels[task.status]??task.status}</b>
+                <p>{task.description}</p>
+              </summary>
+              {task.error||task.summary||"等待回执"}
+            </details>
+          ))
         )}
       </section>
-    </div>
-  );
-}
-
-function AgentState({ name, slug, detail }: { name: string; slug: string; detail: string }) {
-  return (
-    <div className="agent-state-row">
-      <span className="context-agent-icon">
-        <AgentIcon agent={slug} size={22} />
-      </span>
-      <div>
-        <strong>{name}</strong>
-        <p>{detail}</p>
-      </div>
     </div>
   );
 }

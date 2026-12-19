@@ -68,6 +68,14 @@ try{
   assert.equal((await request("board?group="+single)).length,0);
   await board("remove",{id:b.id});
   assert.deepEqual(await board("remove",{id:a.id}),[]);
+  const [prereq]=await board("add",{owner:"codex",title:"前置任务"});
+  await board("assign",{owner:"codex-2",title:"被阻塞的任务",dependencies:[prereq.id]},400);
+  assert.equal((await request("board?group="+group)).length,1,"failed assignment must roll back");
+  await board("remove",{id:prereq.id});
+  const [assignedCard]=await board("assign",{owner:"codex-2",title:"直接派发"});
+  assert.ok(assignedCard.receipt);
+  assert.equal((await done(0))[0].owner,"codex-2");
+  console.log("PASS: direct assignment, receipt and rollback");
   const teamRoom=await room("group");
   const start={action:"start",group:teamRoom,goal:"核对接口",owner:"codex",limit:4};
   await request("messages",{conversationId:teamRoom,content:"/room @codex @dsh"},201);

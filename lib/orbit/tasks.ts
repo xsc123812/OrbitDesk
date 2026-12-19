@@ -44,13 +44,13 @@ function validateDependencies(id:string, deps:string[], cards:Card[]) {
   }
 }
 
-export function changeBoard(group:string, input:Record<string,unknown>) {
+export function changeBoard(group:string, input:Record<string,unknown>):ReturnType<typeof readBoard> {
   const db = boardDB();
   return db.transaction(()=>{
     const room=db.prepare("SELECT status FROM conversations WHERE id=? AND mode='group' AND archived_at IS NULL").get(group) as {status:string}|undefined;
     requireValue(room,"请选择未归档的群聊");
     const cards=readBoard(group);
-    if (input.action==="add") {
+    if (input.action==="add" || input.action==="assign") {
       const {title,owner,dependencies=[]}=input;
       requireValue(typeof title==="string" && title.trim() && title.length<=120 && !/(?<![a-z0-9_.+%-])[@＠][a-z0-9]/i.test(title),"任务限 120 字，请在负责人栏选择成员，正文不要再 @ 成员");
       requireValue(typeof owner==="string" && /^[a-z0-9][a-z0-9_-]*$/i.test(owner) &&
@@ -60,6 +60,8 @@ export function changeBoard(group:string, input:Record<string,unknown>) {
       validateDependencies(id,dependencies,cards);
       db.prepare("INSERT INTO orbit_tasks(group_id,id,title,owner,dependencies) VALUES (?,?,?,?,?)")
         .run(group,id,title.trim(),owner,JSON.stringify(dependencies));
+      // Dispatch inside this transaction so a failed assignment leaves no orphan card.
+      if(input.action==="assign") return changeBoard(group,{action:"dispatch",id});
     } else {
       const card=cards.find(c=>c.id===input.id);
       requireValue(card,"找不到任务");

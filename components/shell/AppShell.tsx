@@ -39,6 +39,7 @@ export function AppShell() {
   const [draftWorkspacePath, setDraftWorkspacePath] = useState<string | undefined>();
   const [roster, setRoster] = useState<RosterItem[]>([]);
   const [availableAgents, setAvailableAgents] = useState<AvailableAgentSummary[]>([]);
+  const [board,setBoard]=useState<{group:string;tasks:GroupTask[]}>({group:"",tasks:[]});
   const [orchestratorTasks, setOrchestratorTasks] = useState<GroupTask[]>([]);
   const [agentCreatorPreview, setAgentCreatorPreview] = useState<{
     draft: AgentDraft | null;
@@ -96,6 +97,7 @@ export function AppShell() {
       return;
     }
 
+    setOrchestratorTasks([]);
     void loadMessages(activeConversationId);
     void loadPendingInteractions(activeConversationId);
     void loadRoster(activeConversationId);
@@ -866,7 +868,7 @@ export function AppShell() {
       className="app-workspace"
       style={
         {
-          "--context-panel-width": contextCollapsed ? "38px" : `${contextWidth}px`
+          "--context-panel-width": contextCollapsed ? "0px" : `${contextWidth}px`
         } as React.CSSProperties
       }
     >
@@ -894,13 +896,15 @@ export function AppShell() {
         }}
       />
       <section className="chat-surface">
-        {isGroup && <OrbitPanel key={activeConversationId ?? "draft"} group={activeConversationId}
-          members={roster} agents={availableAgents} busy={!!isActiveConversationRunning}
+        <MessageStream
+          taskPanel={isGroup && <OrbitPanel key={activeConversationId ?? "draft"} group={activeConversationId}
+          workspace={activeConversation?.workspacePath ?? draftWorkspacePath}
+          chooseWorkspace={activeConversationId ? ()=>selectWorkspacePath(activeConversationId) : selectDraftWorkspacePath}
+          onTasks={setBoard} members={roster} agents={availableAgents} busy={!!isActiveConversationRunning}
           send={sendMessage} refresh={()=>{
             if(activeConversationId) void loadMessages(activeConversationId);
             void loadConversations();
           }} />}
-        <MessageStream
           agentCreatorPreview={agentCreatorPreview}
           conversation={activeConversation}
           draftWorkspacePath={draftWorkspacePath}
@@ -960,7 +964,7 @@ export function AppShell() {
           onResize={setContextWidth}
           onCloseTerminal={() => setContextMode("context")}
           roster={roster}
-          tasks={orchestratorTasks}
+          tasks={board.group===activeConversationId ? [...board.tasks,...orchestratorTasks] : orchestratorTasks}
           view={view}
         />
       ) : null}
