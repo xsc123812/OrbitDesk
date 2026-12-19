@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { OrbitPanel } from "./OrbitPanel";
 import { Composer } from "@/components/chat/Composer";
 import { MessageStream } from "@/components/chat/MessageStream";
 import { ContextPanel } from "@/components/context/ContextPanel";
@@ -892,6 +893,12 @@ export function AppShell() {
         }}
       />
       <section className="chat-surface">
+        {isGroup && <OrbitPanel key={activeConversationId ?? "draft"} group={activeConversationId}
+          members={roster} agents={availableAgents} busy={!!isActiveConversationRunning}
+          send={sendMessage} refresh={()=>{
+            if(activeConversationId) void loadMessages(activeConversationId);
+            void loadConversations();
+          }} />}
         <MessageStream
           agentCreatorPreview={agentCreatorPreview}
           conversation={activeConversation}

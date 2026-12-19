@@ -1,3 +1,7 @@
+# OrbitDesk local runtime and private state
+.orbit-*
+data/
+
 # dependencies
 node_modules/
 

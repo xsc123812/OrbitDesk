@@ -3,8 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "next dev -H 127.0.0.1",
+    "build": "node scripts/orbit-build.mjs",
+    "test:orbit": "node scripts/orbit-smoke.mjs",
+    "start": "node scripts/orbit-start.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

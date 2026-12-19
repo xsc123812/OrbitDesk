@@ -1,0 +1,27 @@
+# OrbitDesk 设计与来源
+
+## 继承边界
+
+| 来源 | 原有设计 | 在本工程中的落点 |
+| --- | --- | --- |
+| [Conflux 59c0a84](https://github.com/rosemary1812/conflux/tree/59c0a84887f2c3a5f946173b87729328f4951af6) | Next.js、React、Drizzle 与 SQLite。会话保存工作目录，首次点名锁定私聊对象。群聊由成员别名路由，单人点名直派，多人协作交给调度器。 | 在原仓库创建 personal/orbitdesk 分支。保留 lib/adapters、lib/conversations、lib/orchestrator 与聊天界面，沿用执行、停止、审批及流式消息链路。 |
+| [CrewVela 群任务源码](https://github.com/token-hunter/CrewVela/blob/a9f1bc3bccf5345f4657153195d60a202b598c88/src-tauri/src/bots/tasks.rs) | Rust/Tauri 桌面客户端。把任务、群消息和执行回执关联起来，校验依赖，阻止重复或越过前置条件派发。 | 在 lib/orbit/tasks.ts 移植依赖遍历、24 项上限、群内约束与回执关联。使用同一 SQLite 连接和即时事务。前端 components/shell/OrbitPanel.tsx 展示回执、依赖和重试。 |
+| [CrewVela 启动模式](https://github.com/token-hunter/CrewVela/blob/a9f1bc3bccf5345f4657153195d60a202b598c88/src/runtimeLaunchModes.json) | 每种 CLI 有自己的启动模式和权限含义。 | third_party/CrewVela 保留原始配置与 MIT 许可。Codex 适配器只取只读和工作区写入两项，使用原有 on-request 审批。 |
+
+Conflux 的 README 标注 MIT，当前基线没有独立 LICENSE 文件，保留上游文件和提交信息。本地开发未发布。对外发布前应再核对上游署名、素材及第三方依赖。
+
+## 一次派发如何运转
+
+1. 「只建群」使用 /room 加成员列表写入原有群聊和成员表。相同工具可以有不同别名，如 codex 和 codex-2，仍共用本机账号与工作目录。
+2. 清单任务只能引用本群已有任务，删除仍被引用的任务会被拒绝。任务标题最多 120 字，负责人独立选择。三个模板仅填写标题。
+3. 点击派发后，后端重新检查群状态、依赖和成员，把任务变成一次定向消息。每个前置回执最多附带开头 500 字。模型也能读到群聊上下文，敏感资料请放在不同会话中。
+4. 以助手消息 ID 关联执行状态。完成回执解锁下一项，失败或取消后手动重试。下一项须点击派发。移除卡片保留聊天记录。清单跟随会话删除。
+5. 普通群消息仍走原有调度入口。自动规划需要配置可用的规划模型，单人点名与清单派发可绕开该依赖。
+
+## 使用与验证
+
+- 服务绑定 127.0.0.1:3217。浏览器只在本机使用，不应做公网映射或共享给不可信用户。API 中间件限制 Host 和跨站请求，不提供多用户身份验证。
+- 在工作区内选择可信项目。默认只读仅指 Codex 适配器，其他助手和内置终端各自管理权限。模型服务可能接收上下文，仍需相应的登录与额度。
+- 重新构建可用 npm ci 和 npm run build。Windows 原生 better-sqlite3 需要与 Node ABI 匹配的预编译模块或编译工具。本次使用 Node 24 x64、ABI 137、better-sqlite3 12.10.0。
+- node scripts/orbit-smoke.mjs 用独立临时目录和 33217 端口启动生产构建，以模拟适配器检查会话、权限边界与派发。它无法验证云端账号或模型的回答质量。
+- git diff main...personal/orbitdesk 可查全部定制改动。上游名为 upstream，禁用向其推送。浅克隆仅保留基线及此后本地提交。

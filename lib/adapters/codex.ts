@@ -3,7 +3,10 @@ import { JsonRpcProcessClient, type JsonRpcMessage, isJsonRpcRequest } from "@/l
 import { commandExists, runProcess } from "@/lib/adapters/process-runner";
 import type { InteractionDecision } from "@/lib/interactions/types";
 
-const codexCommand = process.platform === "win32" ? "codex.cmd" : "codex";
+import modes from "@/third_party/CrewVela/runtimeLaunchModes.json";
+const codexCommand = process.env.ORBIT_CODEX || "codex";
+const useShell = process.platform === "win32" && /\.cmd$/i.test(codexCommand);
+const mode = modes.codex.find(m => m.id === (process.env.ORBIT_WRITE==="1"?"workspace":"read_only"))!;
 
 export const codexAdapter: AgentAdapter = {
   platform: "codex",
@@ -12,20 +15,20 @@ export const codexAdapter: AgentAdapter = {
     supportsChoice: "native"
   },
   async healthcheck() {
-    if (!(await commandExists("codex"))) {
+    if (!process.env.ORBIT_CODEX && !(await commandExists("codex"))) {
       return { ok: false, message: "未在 PATH 中找到 Codex CLI。", capabilities: this.capabilities };
     }
 
     try {
       const result = await runProcess(codexCommand, ["--version"], {
-        shell: process.platform === "win32",
+        shell: useShell,
         timeoutMs: 8000
       });
       const version = result.stdout.trim() || result.stderr.trim();
 
       return {
         ok: result.exitCode === 0,
-        message: result.exitCode === 0 ? `Codex CLI 可用：${version}` : version || "codex --version 执行失败。",
+        message: result.exitCode === 0 ? `Codex CLI 可用：${version} · ${mode.label}` : version || "codex --version 执行失败。",
         capabilities: this.capabilities
       };
     } catch (error) {
@@ -53,7 +56,7 @@ async function* runCodex(params: AdapterRunParams): AsyncIterable<AgentEvent> {
 
   const client = new JsonRpcProcessClient(codexCommand, ["app-server", "--listen", "stdio://"], {
     cwd: params.workspacePath,
-    shell: process.platform === "win32",
+    shell: useShell,
     signal: params.signal
   });
   const queue = new AsyncEventQueue<AgentEvent>();
@@ -111,7 +114,7 @@ async function* runCodex(params: AdapterRunParams): AsyncIterable<AgentEvent> {
           "When you need the user to choose before continuing, use the request_user_input tool instead of asking in plain text.",
           "Approval and user-input requests are handled by AgentHub inline cards."
         ].join("\n"),
-        sandbox: "workspace-write",
+        sandbox: mode.id === "workspace" ? "workspace-write" : "read-only",
         ephemeral: true,
         sessionStartSource: "startup"
       })

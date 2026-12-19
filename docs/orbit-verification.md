@@ -1,0 +1,9 @@
+# 本机验收记录
+
+Windows x64，Node 24.22.3，Next.js 15.5.18。上游基线 59c0a84。
+
+- 构建成功，16 个静态页面生成完毕，tsc --noEmit 通过。
+- scripts/orbit-smoke.mjs 通过。使用模拟适配器与临时 SQLite 检查拒绝跨站请求、私聊发起、只建群、成员校验、跨群隔离、任务删除保护、重复派发拦截、回执和后续派发。
+- 使用 Start-OrbitDesk.cmd 启动，Edge 无界面模式打开生产首页，测试时替代系统目录选择弹窗以返回临时工作区。新建群聊，添加两次 Codex，出现 codex 和 codex-2。选择需求分析模板并加入清单，显示待派发。
+- Codex CLI 0.179.0-alpha.5.1 可检测，默认只读。Claude Agent SDK 可加载。Hermes 依赖的 WSL 环境不可用，未找到 OpenCode 命令。没有测试真实付费模型请求、外部账号或自动规划。
+- 上游图标依赖存在 React peer 版本提示。健康检测时 Node 报告旧式 shell 参数调用警告。未做全仓安全审计。

@@ -87,8 +87,8 @@ export function ConversationSidebar({
     <aside className="sidebar">
       <div className="sidebar-header">
         <div>
-          <div className="brand-title">Conflux</div>
-          <div className="brand-kicker">IM-first agent workspace</div>
+          <div className="brand-title">OrbitDesk</div>
+          <div className="brand-kicker">星协作 · 本地 AI 工作台</div>
         </div>
       </div>
 

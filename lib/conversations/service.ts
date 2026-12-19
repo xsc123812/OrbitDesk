@@ -812,6 +812,10 @@ function sendGroupMessage(
       throw new ApiError("群聊首条消息必须 @ 两个或以上 Agent。", 400);
     }
 
+    const setupOnly = trimmed.startsWith("/room ");
+    if (new Set(parsed.mentions.map(m=>m.alias)).size !== parsed.mentions.length) {
+      throw new ApiError("成员别名重复，请调整成员组合。",400);
+    }
     for (const mention of parsed.mentions) {
       db.insert(conversationAgents)
         .values({
@@ -851,14 +855,14 @@ function sendGroupMessage(
 
     db.update(conversations)
       .set({
-        title: conversation.title === "新建群聊" ? titleFromMessage(trimmed) : conversation.title,
-        status: "running",
+        title: setupOnly ? parsed.mentions.map(m=>m.displayName).join(" · ") : conversation.title === "新建群聊" ? titleFromMessage(trimmed) : conversation.title,
+        status: setupOnly ? "done" : "running",
         updatedAt: now
       })
       .where(eq(conversations.id, conversation.id))
       .run();
 
-    void processGroupMessage(conversation.id, messageId, trimmed);
+    if (!setupOnly) void processGroupMessage(conversation.id, messageId, trimmed);
 
     return {
       conversation: getConversation(conversation.id),

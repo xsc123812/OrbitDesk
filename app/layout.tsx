@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./orbit.css";
 
 export const metadata: Metadata = {
-  title: "Conflux",
+  title: "OrbitDesk · 星协作",
   description: "IM-first multi-agent collaboration workspace"
 };
 
