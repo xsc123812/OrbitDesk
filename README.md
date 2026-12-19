@@ -1,7 +1,5 @@
 # OrbitDesk · 星协作
 
-基于 Conflux 的个人 Windows 协作工作台，移植 CrewVela 群任务的依赖校验和回执机制。[设计、来源与限制](docs/orbitdesk.md)
-
 1. 双击 `Start-OrbitDesk.cmd`，等待浏览器自动登录。直接输入地址无法建立新会话。关闭服务请在启动窗口按 Ctrl+C。
 2. 新建聊天，选择项目目录，输入 `@codex 阅读当前项目并总结结构`。私聊首次点名后锁定该助手。
 3. 新建群聊，选择工作区，点击「选用 Codex + DeepSeek」或逐个添加成员，点「只建群」。不触发模型调用。
