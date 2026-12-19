@@ -10,6 +10,13 @@ export const SKILL_CREATOR_SYSTEM_AGENT_SLUG = "skill-creator";
 
 const builtinAgents = [
   {
+    id: "agent_deepseek",
+    slug: "deepseek",
+    name: "DeepSeek Harness",
+    platform: "deepseek",
+    description: "通过本机 DeepSeek Harness 的 headless 模式处理任务。"
+  },
+  {
     id: "agent_claude_code",
     slug: "claude-code",
     name: "Claude Code",

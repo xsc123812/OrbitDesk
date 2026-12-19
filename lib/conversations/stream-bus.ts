@@ -80,7 +80,9 @@ export type ConversationStreamEvent =
 
 type Listener = (event: ConversationStreamEvent) => void;
 
-const listeners = new Map<string, Set<Listener>>();
+// Keep SSE listeners visible to the team, messages and stream route bundles.
+const shared = globalThis as typeof globalThis & { orbitListeners?: Map<string,Set<Listener>> };
+const listeners = shared.orbitListeners ??= new Map<string, Set<Listener>>();
 
 export function subscribeToConversation(conversationId: string, listener: Listener) {
   const conversationListeners = listeners.get(conversationId) ?? new Set<Listener>();

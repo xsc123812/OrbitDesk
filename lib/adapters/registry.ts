@@ -5,6 +5,7 @@ import { codexAdapter } from "@/lib/adapters/codex";
 import { unavailableCliAdapter } from "@/lib/adapters/fallback";
 import { fakeAdapter } from "@/lib/adapters/fake";
 import { hermesAdapter } from "@/lib/adapters/hermes";
+import { deepseekAdapter } from "./deepseek";
 import { openCodeAdapter } from "@/lib/adapters/opencode";
 import type { AgentPlatform } from "@/lib/agents/types";
 
@@ -13,6 +14,7 @@ const adapters: Record<AgentPlatform | "fake", AgentAdapter> = {
   claude_code: claudeCodeAdapter,
   codex: codexAdapter,
   hermes: hermesAdapter,
+  deepseek: deepseekAdapter,
   opencode: openCodeAdapter
 };
 const legacyOpenClawAdapter = unavailableCliAdapter("openclaw", "openclaw");
@@ -42,5 +44,5 @@ export function getAdapterForAgent(agent: { platform: AgentPlatform | string; is
 }
 
 export function listAdapters() {
-  return [adapters.claude_code, adapters.codex, adapters.hermes, adapters.opencode];
+  return [adapters.claude_code, adapters.codex, adapters.hermes, adapters.opencode, adapters.deepseek];
 }

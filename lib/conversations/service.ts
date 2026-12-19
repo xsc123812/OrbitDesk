@@ -603,6 +603,7 @@ export function sendMessage(
 
   const conversation = ensureConversation(conversationId);
 
+  if (conversation.mode === "group" && conversation.status==="running") throw new ApiError("群内正在执行，请先停止或等待本轮结束。",409);
   if (conversation.mode === "group" && !trimmed && incomingAttachments.length === 0) {
     throw new ApiError("消息不能为空。", 400);
   }
@@ -960,6 +961,7 @@ export function regenerateMessage(messageId: string) {
 
   const conversation = ensureConversation(message.conversationId);
 
+  if (conversation.mode==="group" && conversation.status==="running") throw new ApiError("请先停止当前群任务。",409);
   if (conversation.mode === "single") {
     const existingLock = getLockedAgent(message.conversationId);
 
@@ -1285,7 +1287,7 @@ function getMessageArtifacts(messageId: string) {
     .all();
 }
 
-function toAgentSummary(agent: AgentRow): AgentSummary {
+export function toAgentSummary(agent: AgentRow): AgentSummary {
   const rawKind = agent.avatarKind;
   const avatarKind: AgentAvatarKind =
     rawKind === "emoji" || rawKind === "uploaded" ? rawKind : "system";

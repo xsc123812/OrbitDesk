@@ -104,6 +104,9 @@ export function runProcess(command: string, args: string[], options: RunProcessO
       finish({ exitCode, stdout, stderr });
     });
 
+    child.stdin.on("error", (error: NodeJS.ErrnoException) => {
+      if (error.code !== "EPIPE" && error.code !== "EOF") fail(error);
+    });
     if (options.input) {
       child.stdin.write(options.input);
     }

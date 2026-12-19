@@ -12,6 +12,9 @@
 .orbit-task input {margin-right:7px;accent-color:#10675f}
 .orbit-task details {width:100%;white-space:pre-wrap;color:#405b57}
 .orbit-task summary {cursor:pointer;font-size:12px}
+.orbit-team {background:#e5f2ef;border-radius:10px;padding:8px}
+.orbit-team strong {font-size:12px}
+.orbit-team .stop-team {color:#952617;border-color:#d5a8a1}
 .orbit p {color:#ac3323}
 .sidebar .brand-title {color:#105f5d;font-style:normal;letter-spacing:-1px}
 .sidebar .brand-title:before {content:"◉";margin-right:8px;color:#168578}

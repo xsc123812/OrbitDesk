@@ -12,7 +12,8 @@ import { cancelPendingRunInteractions, createInteraction } from "@/lib/interacti
 import { waitForInteractionResponse } from "@/lib/interactions/run-bridge";
 import type { PendingAgentInteraction } from "@/lib/interactions/types";
 
-const activeRuns = new Map<string, AbortController>();
+const globals = globalThis as typeof globalThis & { orbitActive?: Map<string,AbortController> };
+const activeRuns = globals.orbitActive ??= new Map<string, AbortController>();
 const maxSnapshotFiles = 2500;
 const ignoredArtifactDirs = new Set([
   ".git",
@@ -34,6 +35,8 @@ type StartRunParams = {
   conversationAgentId?: string;
   orchestratorTaskId?: string;
   taskPrompt?: string;
+  teamPrompt?: string;
+  onSettled?: () => void;
 };
 
 let onTaskCompleted: ((taskId: string, status: "done" | "error" | "cancelled", messageId?: string, error?: string) => void) | null = null;
@@ -51,7 +54,9 @@ export function startAgentRun({
   attachments = [],
   conversationAgentId,
   orchestratorTaskId,
-  taskPrompt
+  taskPrompt,
+  teamPrompt,
+  onSettled
 }: StartRunParams) {
   const now = Date.now();
   const runId = crypto.randomUUID();
@@ -121,15 +126,17 @@ export function startAgentRun({
     attachments,
     conversationAgentId,
     orchestratorTaskId,
+    teamPrompt,
     signal: controller.signal
-  });
+  }).then(onSettled, onSettled);
 
   return { runId, assistantMessageId };
 }
 
 export function stopConversationRun(
   conversationId: string,
-  conversationAgentId?: string
+  conversationAgentId?: string,
+  expectedRunId?: string
 ): { runId: string; taskId?: string } | null {
   const db = getDb();
   const runs = db
@@ -143,7 +150,7 @@ export function stopConversationRun(
     .reverse()
     .find((item) => {
       const active = item.status === "running" || item.status === "pending" || item.status === "awaiting_interaction";
-      if (!active) return false;
+      if (!active || (expectedRunId && item.id!==expectedRunId)) return false;
       if (conversationAgentId) {
         return item.conversationAgentId === conversationAgentId;
       }
@@ -168,6 +175,7 @@ async function drainAgentRun({
   attachments,
   conversationAgentId,
   orchestratorTaskId,
+  teamPrompt,
   signal
 }: {
   runId: string;
@@ -178,21 +186,21 @@ async function drainAgentRun({
   attachments: AdapterAttachment[];
   conversationAgentId?: string;
   orchestratorTaskId?: string;
+  teamPrompt?: string;
   signal: AbortSignal;
 }) {
   let content = "";
   const adapter = getAdapterForAgent(agent);
-  const beforeSnapshot = snapshotWorkspace(workspacePath);
-
   try {
-    const externalSession = getExternalSession(conversationId, agent.id, agent.platform, conversationAgentId);
+    const beforeSnapshot = snapshotWorkspace(workspacePath);
+    const externalSession = teamPrompt ? undefined : getExternalSession(conversationId, agent.id, agent.platform, conversationAgentId);
 
     for await (const event of adapter.run({
       runId,
       conversationId,
       agent,
       workspacePath,
-      messages: getAdapterMessages(conversationId),
+      messages: teamPrompt ? [{role:"user",content:teamPrompt}] : getAdapterMessages(conversationId),
       attachments,
       externalSessionId: externalSession?.externalSessionId,
       signal,
@@ -211,6 +219,7 @@ async function drainAgentRun({
         });
       },
       saveExternalSessionId(sessionId, capabilities) {
+        if (teamPrompt) return;
         saveExternalSession({
           conversationId,
           agentId: agent.id,

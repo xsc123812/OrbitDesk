@@ -9,10 +9,11 @@ import {once} from "node:events";
 const dir=mkdtempSync(join(tmpdir(),"orbit-smoke-"));
 const port=33217;
 const base="http://127.0.0.1:"+port+"/api/";
-const child=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p",String(port)],{
+function launch(){return spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p",String(port)],{
   stdio:["ignore","pipe","inherit"],
   env:{...process.env,NEXT_TELEMETRY_DISABLED:"1",AGENTHUB_ADAPTER_MODE:"fake",AGENTHUB_DB_PATH:join(dir,"test.sqlite")}
-});
+})}
+let child=launch();
 async function request(path,body,status=200){
   const res=await fetch(base+path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
   const data=await res.json();
@@ -22,9 +23,12 @@ async function request(path,body,status=200){
 async function room(mode){
   return (await request("conversations",{mode,workspacePath:dir},201)).conversation.id;
 }
-try{
+async function ready(){
   await Promise.race([new Promise(resolve=>child.stdout.on("data",b=>{if(b.toString().includes("Ready in")) resolve()})),
     once(child,"exit").then(()=>{throw Error("Test server failed")}),wait(25000,null,{ref:false}).then(()=>{throw Error("Timeout")})]);
+}
+try{
+  await ready();
   assert.equal((await fetch(base+"board",{headers:{Origin:"https://other.invalid"}})).status,403);
   const single=await room("single");
   const direct=await request("messages",{conversationId:single,content:"@codex smoke"},201);
@@ -56,5 +60,59 @@ try{
   assert.equal((await request("board?group="+single)).length,0);
   await board("remove",{id:b.id});
   assert.deepEqual(await board("remove",{id:a.id}),[]);
+  const teamRoom=await room("group");
+  const start={action:"start",group:teamRoom,goal:"核对接口",owner:"codex",limit:4};
+  await request("messages",{conversationId:teamRoom,content:"/room @codex @dsh"},201);
+  await request("team",{...start,limit:9},400);
+  await request("team",{...start,owner:"outsider"},400);
+  const initial=await request("team",start);
+  assert.equal(initial.turn,1);
+  await request("team",start,400);
+  async function teamFinished(){
+    for(let i=0;i<60;i++){
+      const data=await request("team?group="+teamRoom);
+      if(data.status!=="running") return data;
+      await wait(150);
+    }
+    throw Error("Team timeout");
+  }
+  const final=await teamFinished();
+  assert.equal(final.status,"done",JSON.stringify(final));
+  assert.equal(final.owner,"deepseek");
+  assert.equal(final.turn,2);
+  const chain=await request("board?group="+teamRoom);
+  assert.deepEqual(chain[1].dependencies,[chain[0].id]);
+  assert.match(chain[1].result,/已核对交接内容/);
+  const second=await request("team",start);
+  await request("team",{group:teamRoom,id:initial.id,action:"stop"},400);
+  await request("team",{group:teamRoom,id:second.id,action:"stop"});
+  await wait(750);
+  assert.equal((await teamFinished()).status,"stopped");
+  assert.equal((await request("board?group="+teamRoom)).length,3);
+  await request("team",{...start,limit:2});
+  assert.equal((await teamFinished()).status,"limit");
+  await request("team",{...start,goal:"三轮返工"});
+  const returned=await teamFinished();
+  assert.equal(returned.status,"done");
+  assert.equal(returned.turn,3);
+  assert.equal(returned.owner,"codex");
+  assert.match((await request("board?group="+teamRoom)).at(-1).result,/证据已补齐/);
+  const dm=await room("single");
+  assert.ok((await request("messages",{conversationId:dm,content:"@deepseek check"},201)).run);
+  const interrupted=await request("team",start);
+  const exit=once(child,"exit");
+  child.kill();
+  await exit;
+  child=launch();
+  await ready();
+  const recovered=await request("team?group="+teamRoom);
+  assert.equal(recovered.id,interrupted.id);
+  assert.equal(recovered.status,"stopped",JSON.stringify(recovered));
+  assert.equal((await request("board?group="+teamRoom)).at(-1).status,"cancelled");
+  const resumed=await request("team",start);
+  assert.equal(resumed.status,"running");
+  await request("team",{group:teamRoom,id:resumed.id,action:"stop"});
+  console.log("PASS: crash recovery, new run after restart, three-turn handback");
+  console.log("PASS: DeepSeek alias, private, automatic handoff, shared receipts, stop, limit, invalid owners");
   console.log("PASS: origin, private chat, room, roster, dependency, dispatch, duplicate, receipt, isolation, cleanup");
 } finally {child.kill()}

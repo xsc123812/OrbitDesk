@@ -8,7 +8,7 @@ function requireValue(value: unknown, message: string): asserts value {
   if (!value) throw new ApiError(message, 400);
 }
 
-function boardDB() {
+export function boardDB() {
   const db = getDb().$client;
   db.exec(`CREATE TABLE IF NOT EXISTS orbit_tasks (
     group_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,

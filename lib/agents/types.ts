@@ -1,4 +1,4 @@
-export type AgentPlatform = "claude_code" | "codex" | "hermes" | "opencode";
+export type AgentPlatform = "claude_code" | "codex" | "hermes" | "opencode" | "deepseek";
 
 export type AgentSummary = {
   id: string;

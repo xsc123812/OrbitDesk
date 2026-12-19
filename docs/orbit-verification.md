@@ -1,5 +1,14 @@
 # 本机验收记录
 
+## DeepSeek 与自主协作更新
+
+- 真实 Windows 启动器从桌面快捷方式定位 DeepSeek Harness。官方 headless --help 与 OrbitDesk 健康检查通过。创建了 Harness 默认 headless 配置，没有读取凭据或提交模型请求。
+- 使用独立测试数据库和模拟成员在 Edge 中组建 Codex、DeepSeek Harness 群，点击自主协作，确认两名负责人、两条回执和终止状态。
+- 更新后的生产构建、类型检查与 scripts/orbit-smoke.mjs 通过。额外覆盖三轮返工、停止、过期停止请求、轮数上限、异常进程退出与重启解锁、DeepSeek 私聊和 dsh 别名。真实账号登录及模型输出格式尚未验证。
+- 已在 Windows 当前用户桌面创建 OrbitDesk.lnk，指向工程中的 Start-OrbitDesk.cmd。
+
+## 初始版本
+
 Windows x64，Node 24.22.3，Next.js 15.5.18。上游基线 59c0a84。
 
 - 构建成功，16 个静态页面生成完毕，tsc --noEmit 通过。

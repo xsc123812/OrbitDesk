@@ -21,6 +21,8 @@ const aliases: Record<string, string> = {
   claude_code: "claude-code",
   claude_code_cli: "claude-code",
   "claude-code": "claude-code",
+  dsh: "deepseek",
+  "deepseek-harness": "deepseek",
   codex: "codex",
   hermes: "hermes",
   opencode: "opencode",
