@@ -948,6 +948,7 @@ function sendGroupMessage(
 }
 
 export function regenerateMessage(messageId: string) {
+  if(messageId.startsWith("orbit-")) throw new ApiError("请重新发起分工验收。",400);
   const message = getDb().select().from(messages).where(eq(messages.id, messageId)).get();
 
   if (!message) {

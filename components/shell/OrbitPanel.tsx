@@ -5,9 +5,10 @@ import type { AvailableAgentSummary } from "@/lib/agents/types";
 import type { RosterItem } from "@/lib/conversations/types";
 import { ListChecks, Plus, X } from "lucide-react";
 
-type Team={id:string;owner:string;turn:number;limit:number;status:string;note:string;receipt:string};
+type Flow={lead:string;phase:string;jobs:{owner:string;task:string;parent?:number;reviewer?:string;evidence?:string;feedback?:string}[]};
+type Team={flow?:Flow;id:string;owner:string;turn:number;limit:number;status:string;note:string;receipt:string};
 type Card = {
-  id:string; owner:string; title:string; status:string;
+  id:string; owner:string; title:string; status:string; receipt:string|null;
   blocked:string[]; result:string|null; dependencies:string[];
 };
 const labels:Record<string,string> = {open:"待派发",pending:"排队中",running:"执行中",done:"已回执",error:"失败",cancelled:"已取消"};
@@ -26,7 +27,7 @@ export function OrbitPanel({group,members,agents,busy,send,refresh}:{
   const [waiting,setWaiting]=useState(false);
   const [error,setError]=useState("");
   const [team,setTeam]=useState<Team|null>(null);
-  const [limit,setLimit]=useState(4);
+  const [limit,setLimit]=useState(8);
   const active=team?.status==="running";
   const ready=Boolean(group && members.length);
   const running=active || cards.some(c=>["pending","running"].includes(c.status));
@@ -53,12 +54,12 @@ export function OrbitPanel({group,members,agents,busy,send,refresh}:{
     return ()=>{cancelled=true;clearInterval(timer)};
   },[group,running,waiting,team?.receipt,team?.status]);
 
-  async function collaborate(action:"start"|"stop"){
+  async function collaborate(action:"start"|"stop",mode:"delegate"|"relay"="relay"){
     setWaiting(true);
     setError("");
     try {
       const res=await fetch("/api/team",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action,group,id:team?.id,goal:title,limit,owner:owner||members[0]?.alias})});
+        body:JSON.stringify({action,mode,group,id:team?.id,goal:title,limit,owner:owner||members[0]?.alias})});
       const data=await res.json();
       if(!res.ok) throw Error(data.error);
       setTeam(data);
@@ -105,27 +106,39 @@ export function OrbitPanel({group,members,agents,busy,send,refresh}:{
         <select aria-label="负责人" value={owner||members[0]?.alias} onChange={e=>setOwner(e.target.value)}>
           {members.map(m=><option key={m.id} value={m.alias}>@{m.alias}</option>)}
         </select>
-        <input aria-label="任务" maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder="输入目标，选择自主协作或加入清单"/>
+        <input aria-label="任务" maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder="输入目标和验收要求"/>
         <button className="accent" disabled={waiting||!title.trim()}>加入清单</button>
       </form>
       <div className="orbit-line orbit-team">
         {active ? <button className="stop-team" disabled={waiting} onClick={()=>collaborate("stop")}>停止协作</button> : <>
           <select aria-label="协作轮次上限" value={limit} onChange={e=>setLimit(Number(e.target.value))}>
-            {[2,3,4,5,6,7,8].map(n=><option key={n} value={n}>最多 {n} 轮</option>)}
+            {[2,3,4,5,6,7,8,10,12,16].map(n=><option key={n} value={n}>最多 {n} 轮</option>)}
           </select>
-          <button className="accent" disabled={waiting||running||busy||!title.trim()||!!deps.length}
+          <button className="accent" disabled={waiting||running||busy||!title.trim()||!!deps.length||limit<4}
+            onClick={()=>collaborate("start","delegate")}>分工验收</button>
+          <button disabled={waiting||running||busy||!title.trim()||!!deps.length||limit>8}
             onClick={()=>collaborate("start")}>自主协作</button>
         </>}
         {team && <strong role="status">{team.turn}/{team.limit} · {team.note}</strong>}
-        {!active && <small>{deps.length?"前置任务用于手动清单，请取消勾选后启动协作":"所选成员牵头，群内自动交接，可能消耗多个模型额度"}</small>}
+        {!active && <small>{deps.length?"前置任务用于手动清单，请取消勾选后启动协作":"分工验收需 4–16 轮，负责人拆分、成员执行、交叉复核、负责人汇报。自主协作按顺序交接，最多 8 轮。每轮都可能消耗模型额度。"}</small>}
       </div>
+      {team?.flow && <div className="orbit-flow">
+        <strong>负责人 @{team.flow.lead} · {team.flow.jobs.filter(j=>j.evidence).length}/{team.flow.jobs.length} 项通过复核</strong>
+        {team.flow.jobs.map((job,i)=><details key={i}>
+          <summary>{job.parent!==undefined?"↳ 协助 @"+team.flow!.jobs[job.parent].owner+" · ":""}@{job.owner} · {job.task}
+            <b>{job.evidence?"✓ @"+job.reviewer+" 已通过":!active?"未通过":job.feedback?"返工复核":job.reviewer?"等待 @"+job.reviewer+" 复核":"待验收"}</b>
+          </summary>
+          {job.feedback && <div>返工意见 · {job.feedback}</div>}
+          {job.evidence || "暂无通过记录"}
+        </details>)}
+      </div>}
       <div className="orbit-line">{templates.map((t,i)=><button key={t} title={t} onClick={()=>setTitle(t)}>{["需求分析","实施方案","交叉复核"][i]}</button>)}
       {cards.length>0 && <small>勾选下方任务作为前置条件</small>}</div>
       {cards.map((c,i)=><div className="orbit-task" key={c.id}>
         <label><input type="checkbox" checked={deps.includes(c.id)} onChange={e=>setDeps(e.target.checked?[...deps,c.id]:deps.filter(d=>d!==c.id))}/>
           <b>#{i+1} · @{c.owner}</b> {c.title}</label>
         <small>{c.blocked.length?"等待 "+c.blocked.map(d=>"#"+(cards.findIndex(x=>x.id===d)+1)).join(" "):labels[c.status]}</small>
-        {["open","error","cancelled"].includes(c.status) && <button disabled={waiting||busy||running||!!c.blocked.length} onClick={()=>change("dispatch",c.id)}>{c.status==="open"?"派发":"重试"}</button>}
+        {!c.receipt?.startsWith("orbit-step-") && ["open","error","cancelled"].includes(c.status) && <button disabled={waiting||busy||running||!!c.blocked.length} onClick={()=>change("dispatch",c.id)}>{c.status==="open"?"派发":"重试"}</button>}
         <button aria-label={"移除任务 "+c.title} disabled={active||waiting||["pending","running"].includes(c.status)} onClick={()=>change("remove",c.id)}><X size={14}/></button>
         {c.result && <details><summary>回执摘录</summary>{c.result}</details>}
       </div>)}

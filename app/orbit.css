@@ -25,3 +25,7 @@
 .orbit p {color:#ac3323}
 .sidebar .brand-title {color:#105f5d;font-style:normal;letter-spacing:-1px}
 .sidebar .brand-title:before {content:"◉";margin-right:8px;color:#168578}
+.orbit-flow {margin:8px 0;border-left:3px solid #178577;padding:6px 12px;background:white;border-radius:4px;overflow-wrap:anywhere}
+.orbit-flow details {margin-top:6px;white-space:pre-wrap;color:#405b57}
+.orbit-flow summary,.message-bubble details summary {cursor:pointer}
+.orbit-flow b {color:#10675f;font-size:12px;margin-left:10px}

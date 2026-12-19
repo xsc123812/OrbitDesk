@@ -113,6 +113,51 @@ try{
   assert.match((await request("board?group="+teamRoom)).at(-1).result,/证据已补齐/);
   const dm=await room("single");
   assert.ok((await request("messages",{conversationId:dm,content:"@deepseek check"},201)).run);
+  async function delegation(group,goal,limit=8){
+    const initial=await request("team",{...start,group,goal,limit,mode:"delegate"});
+    for(let i=0;i<80;i++){
+      await wait(120);
+      const state=await request("team?group="+group);
+      if(state.status==="running") continue;
+      const {messages}=await request("conversations/"+group+"/messages");
+      const reports=messages.filter(m=>m.id==="orbit-report-"+initial.id);
+      assert.equal(reports.length,state.status==="done"?1:0,goal);
+      if(reports.length){
+        assert.equal(state.owner,"codex");
+        assert.match(reports[0].body,/负责人汇报.*@codex[\s\S]*42/);
+        assert.ok(state.flow.jobs.every(j=>j.evidence && j.reviewer!==j.owner));
+      }
+      return state;
+    }
+    throw Error("delegation timeout");
+  }
+  await request("team",{...start,mode:"delegate",limit:3},400);
+  const verified=await delegation(teamRoom,"基本验收",4);
+  assert.equal(verified.status,"done",JSON.stringify(verified));
+  assert.equal(verified.turn,4);
+  assert.equal(verified.flow.jobs[0].reviewer,"codex");
+  const revised=await delegation(teamRoom,"补证");
+  assert.equal(revised.status,"done");
+  assert.equal(revised.turn,6);
+  assert.ok(revised.flow.jobs[0].feedback);
+  assert.equal((await delegation(teamRoom,"补证",4)).status,"limit");
+  assert.equal((await delegation(teamRoom,"拒绝验收")).status,"stopped");
+  assert.equal((await delegation(teamRoom,"一直驳回")).status,"stopped");
+  assert.equal((await delegation(teamRoom,"越权分工")).status,"error");
+  const trio=await room("group");
+  await request("messages",{conversationId:trio,content:"/room @codex @dsh @codex"},201);
+  const independent=await delegation(trio,"第三人复核");
+  assert.equal(independent.status,"done");
+  assert.equal(independent.flow.jobs[0].reviewer,"codex-2");
+  const nested=await delegation(trio,"再委派");
+  assert.equal(nested.status,"done",JSON.stringify(nested));
+  assert.equal(nested.flow.jobs[1].parent,0);
+  assert.equal(nested.turn,7);
+  const multi=await delegation(trio,"多项分工");
+  assert.equal(multi.status,"done");
+  assert.equal(multi.flow.jobs.length,2);
+  assert.equal(multi.turn,6);
+  console.log("PASS: lead report, independent review, nested delegation, siblings, rework and rejection gates");
   const interrupted=await request("team",start);
   const exit=once(child,"exit");
   child.kill();

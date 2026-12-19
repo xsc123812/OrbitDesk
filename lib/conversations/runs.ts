@@ -36,6 +36,7 @@ type StartRunParams = {
   conversationAgentId?: string;
   orchestratorTaskId?: string;
   taskPrompt?: string;
+  internalStep?: boolean;
   teamPrompt?: string;
   onSettled?: () => void;
 };
@@ -57,11 +58,12 @@ export function startAgentRun({
   orchestratorTaskId,
   taskPrompt,
   teamPrompt,
+  internalStep,
   onSettled
 }: StartRunParams) {
   const now = Date.now();
   const runId = crypto.randomUUID();
-  const assistantMessageId = crypto.randomUUID();
+  const assistantMessageId = (internalStep ? "orbit-step-" : "") + crypto.randomUUID();
   const controller = new AbortController();
   const db = getDb();
   const initialContent = taskPrompt ? `<任务>\n${taskPrompt}\n</任务>\n\n` : "";
@@ -648,7 +650,7 @@ function getAdapterMessages(conversationId: string): AdapterMessage[] {
     .where(eq(messages.conversationId, conversationId))
     .orderBy(messages.createdAt)
     .all()
-    .filter((message) => message.role !== "orchestrator")
+    .filter((message) => message.role !== "orchestrator" && !message.id.startsWith("orbit-step-"))
     .map((message) => ({
       role: message.role as AdapterMessage["role"],
       content: message.content

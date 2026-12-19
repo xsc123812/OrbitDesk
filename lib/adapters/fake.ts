@@ -47,6 +47,26 @@ export const fakeAdapter: AgentAdapter = {
 async function* runFakeAdapterForParams(params: AdapterRunParams): AsyncIterable<AgentEvent> {
   const latestUserMessage = [...params.messages].reverse().find((message) => message.role === "user")?.content ?? "";
 
+  if (latestUserMessage.startsWith("OrbitDesk 分工验收。")) {
+    await delay(180,params.signal);
+    const prompt=latestUserMessage;
+    const phase=prompt.match(/阶段 (\w+)/)?.[1];
+    let delta="缺少回执\nPAUSE";
+    if(phase==="plan") delta=prompt.includes("越权分工")?"DELEGATE @outsider 检查":prompt.includes("多项分工")?"DELEGATE @deepseek 计算 6×7\nDELEGATE @codex-2 用分配律计算":"DELEGATE @deepseek 计算 6×7 并提供证据";
+    if(phase==="work"){
+      const helper=prompt.match(/仅从 @([a-z0-9_-]+)/)?.[1];
+      delta=prompt.includes('用户目标："再委派"') && helper ? "DELEGATE @"+helper+" 拆解乘法" :
+        prompt.includes('用户目标："再委派"') && prompt.includes("当前成员 @deepseek") && !prompt.includes("独立重算") ? "PAUSE" :
+        prompt.includes("补证") && !prompt.includes("写出过程") ? "答案 42\nRESULT" : "6×7=42，6×(5+2)=30+12\nRESULT";
+    }
+    if(phase==="review") delta=prompt.includes("拒绝验收")?"PASS":
+      prompt.includes("一直驳回") || !prompt.includes("30+12")?"写出过程\nREVISE":"独立重算 7×6=42，与结果一致\nPASS";
+    if(phase==="report" && prompt.includes("独立重算") && prompt.includes("30+12")) delta="结论为 42，已用乘法分配律核对。请确认。\nFINAL";
+    yield {type:"text_delta",delta};
+    yield {type:"message_done"};
+    return;
+  }
+
   if (latestUserMessage.startsWith("OrbitDesk 自主协作。")) {
     await delay(300,params.signal);
     const first=latestUserMessage.includes("第 1/");

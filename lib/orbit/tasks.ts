@@ -67,6 +67,7 @@ export function changeBoard(group:string, input:Record<string,unknown>) {
         requireValue(!["running","pending"].includes(card.status) && !cards.some(c=>c.dependencies.includes(card.id)),"任务仍在运行或被其他任务引用");
         db.prepare("DELETE FROM orbit_tasks WHERE group_id=? AND id=?").run(group,card.id);
       } else {
+        requireValue(!card.receipt?.startsWith("orbit-step-"),"请重新发起分工验收");
         requireValue(input.action==="dispatch" && ["open","error","cancelled"].includes(card.status),"任务已派发");
         requireValue(room.status!=="running" && !card.blocked.length,"请等待前置任务和当前群聊执行结束");
         requireValue(db.prepare("SELECT 1 FROM conversation_agents WHERE conversation_id=? AND alias=? AND status!='unavailable'").get(group,card.owner),"负责人已离开或不可用");

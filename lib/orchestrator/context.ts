@@ -69,7 +69,7 @@ export function buildOrchestratorContext(conversationId: string): OrchestratorCo
     .orderBy(asc(messages.createdAt))
     .all();
 
-  const history = messageRows.map((m) => {
+  const history = messageRows.filter(m=>!m.id.startsWith('orbit-step-')).map((m) => {
     const alias = m.authorConversationAgentId
       ? rosterRows.find((r) => r.id === m.authorConversationAgentId)?.alias
       : undefined;

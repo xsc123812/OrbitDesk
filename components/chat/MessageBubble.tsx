@@ -22,7 +22,7 @@ type MessageBubbleProps = {
 
 export const MessageBubble = memo(function MessageBubble({ message, roster, onRegenerate, onRespondInteraction, onStopAgent }: MessageBubbleProps) {
   const tone = message.tone ?? "agent";
-  const canRegenerate = tone === "agent" && message.status !== "running" && Boolean(onRegenerate);
+  const canRegenerate = !message.id.startsWith("orbit-") && tone === "agent" && message.status !== "running" && Boolean(onRegenerate);
 
   const rosterMember = message.authorConversationAgentId
     ? roster?.find((r) => r.id === message.authorConversationAgentId)
@@ -84,7 +84,7 @@ export const MessageBubble = memo(function MessageBubble({ message, roster, onRe
           {isCustomAgentBubble ? (
             <span aria-label="自建 Agent 输出" className="bubble-live-dot" />
           ) : null}
-          <RichText text={message.body} />
+          {message.id.startsWith("orbit-step-") ? <details><summary>分工过程 · {message.status==="running"?"进行中":"查看记录"}</summary><RichText text={message.body} /></details> : <RichText text={message.body} />}
           {message.attachments?.length ? <AttachmentList attachments={message.attachments} /> : null}
           {message.code ? (
             <pre>
