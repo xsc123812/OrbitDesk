@@ -1,3 +1,4 @@
+import { childEnv } from "@/lib/security/env";
 import { createServer, type Server } from "node:http";
 import { parse } from "node:url";
 import * as pty from "node-pty";
@@ -25,7 +26,7 @@ type TerminalToken = {
 
 export async function ensureTerminalServer() {
   if (!isTerminalEnabled()) {
-    throw new Error("Terminal 只在本地开发模式或显式启用后可用。");
+    throw new Error("Terminal 只在显式启用后可用。");
   }
 
   terminalGlobal.__agentHubTerminalServer ??= startTerminalServer();
@@ -37,10 +38,14 @@ export async function ensureTerminalServer() {
 }
 
 export async function createTerminalSession(conversationId: string) {
+  if(!getConversation(conversationId).workspacePath) throw Error("请先选择工作区。");
   const { url } = await ensureTerminalServer();
   const token = crypto.randomUUID();
   terminalGlobal.__agentHubTerminalTokens ??= new Map();
-  terminalGlobal.__agentHubTerminalTokens.set(token, {
+  const tokens=terminalGlobal.__agentHubTerminalTokens;
+  if(tokens.size>=128) throw Error("终端会话请求过多。");
+  setTimeout(()=>tokens.delete(token),terminalTokenTtlMs).unref();
+  tokens.set(token, {
     conversationId,
     expiresAt: Date.now() + terminalTokenTtlMs
   });
@@ -150,14 +155,14 @@ function isAllowedOrigin(origin: string | undefined) {
 }
 
 function isTerminalEnabled() {
-  return process.env.NODE_ENV !== "production" || process.env.AGENTHUB_ENABLE_TERMINAL === "1";
+  return process.env.AGENTHUB_ENABLE_TERMINAL === "1";
 }
 
 function spawnShell(cwd: string) {
   if (process.platform === "win32") {
     return pty.spawn("powershell.exe", ["-NoLogo", "-NoProfile"], {
       cwd,
-      env: process.env,
+      env: childEnv(),
       cols: 90,
       rows: 28
     });
@@ -165,7 +170,7 @@ function spawnShell(cwd: string) {
 
   return pty.spawn(process.env.SHELL || "bash", ["-l"], {
     cwd,
-    env: process.env,
+    env: childEnv(),
     cols: 90,
     rows: 28
   });

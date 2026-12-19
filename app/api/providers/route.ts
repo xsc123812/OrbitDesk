@@ -1,3 +1,4 @@
+import {bodyOf,providerBody,badBody} from "@/lib/security/body";
 import { NextResponse } from "next/server";
 import { createProvider, listProviders, ProviderApiError } from "@/lib/providers/service";
 import type { ProviderInput } from "@/lib/providers/types";
@@ -10,7 +11,8 @@ export function GET() {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json().catch(() => ({}))) as ProviderInput;
+    const body=await bodyOf(request,providerBody);
+    if(!body) return badBody();
     return NextResponse.json({ provider: createProvider(body) }, { status: 201 });
   } catch (error) {
     return toErrorResponse(error);

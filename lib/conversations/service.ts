@@ -1,3 +1,6 @@
+import {backgroundFailure} from "@/lib/conversations/failure";
+import {mimeTypeForPath} from "@/lib/security/mime";
+import {avatarBytes} from "@/lib/agents/avatars";
 import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
 import fs from "node:fs";
 import path from "node:path";
@@ -196,8 +199,8 @@ export function updateSelfBuiltAgent(id: string, patch: SelfBuiltAgentUpdate): A
   }
 
   if (patch.avatarKind === "uploaded" && patch.avatarValue) {
-    if (!fs.existsSync(patch.avatarValue)) {
-      throw new SelfBuiltAgentError("avatar 路径不可读", 400);
+    if (!avatarBytes(patch.avatarValue)) {
+      throw new SelfBuiltAgentError("请重新上传有效的头像", 400);
     }
   }
 
@@ -586,7 +589,6 @@ export type IncomingAttachment = {
   mimeType: string;
   size: number;
   path: string;
-  allowExternal?: boolean;
 };
 
 export function sendMessage(
@@ -603,6 +605,7 @@ export function sendMessage(
 
   const conversation = ensureConversation(conversationId);
 
+  for(const file of incomingAttachments) normalizeAttachmentPath(file,conversation.workspacePath);
   if (conversation.mode === "group" && conversation.status==="running") throw new ApiError("群内正在执行，请先停止或等待本轮结束。",409);
   if (conversation.mode === "group" && !trimmed && incomingAttachments.length === 0) {
     throw new ApiError("消息不能为空。", 400);
@@ -863,7 +866,7 @@ function sendGroupMessage(
       .where(eq(conversations.id, conversation.id))
       .run();
 
-    if (!setupOnly) void processGroupMessage(conversation.id, messageId, trimmed);
+    if (!setupOnly) void processGroupMessage(conversation.id, messageId, trimmed).catch(()=>backgroundFailure(conversation.id,messageId));
 
     return {
       conversation: getConversation(conversation.id),
@@ -935,7 +938,7 @@ function sendGroupMessage(
     }
   }
 
-  void processGroupMessage(conversation.id, messageId, trimmed);
+  void processGroupMessage(conversation.id, messageId, trimmed).catch(()=>backgroundFailure(conversation.id,messageId));
 
   return {
     conversation: getConversation(conversation.id),
@@ -1133,7 +1136,7 @@ function toConversationSummary(
     preview: latestMessage ? previewFromMessage(latestMessage) : fallbackPreview,
     status: conversation.status,
     avatar: agent ? slugFor(toAgentSummary(agent)) : "claude-code",
-    workspacePath: conversation.workspacePath || defaultWorkspacePath(),
+    workspacePath: conversation.workspacePath || "",
     lockedAgent: agent ? toAgentSummary(agent) : null,
     archivedAt: conversation.archivedAt,
     updatedAt: conversation.updatedAt
@@ -1331,8 +1334,8 @@ function titleFromMessage(content: string) {
   return content.replace(/@[a-zA-Z0-9][a-zA-Z0-9_-]*/g, "").trim().slice(0, 34) || "新建聊天";
 }
 
-function defaultWorkspacePath() {
-  return process.cwd();
+function defaultWorkspacePath():never {
+  throw new ApiError("请明确选择工作区。",400);
 }
 
 function normalizeWorkspacePath(value: string) {
@@ -1342,6 +1345,7 @@ function normalizeWorkspacePath(value: string) {
     throw new ApiError("工作区路径不能为空。", 400);
   }
 
+  if(!path.isAbsolute(trimmed) || trimmed.includes("\0")) throw new ApiError("请使用工作区绝对路径。",400);
   const normalized = path.resolve(trimmed);
 
   if (!fs.existsSync(normalized)) {
@@ -1352,7 +1356,7 @@ function normalizeWorkspacePath(value: string) {
     throw new ApiError("工作区路径必须是目录。", 400);
   }
 
-  return normalized;
+  return fs.realpathSync.native(normalized);
 }
 
 function storeMessageAttachments({
@@ -1384,9 +1388,9 @@ function storeMessageAttachments({
       id,
       conversationId,
       messageId,
-      fileName: sanitizeFileName(attachment.fileName || path.basename(filePath)),
-      mimeType: attachment.mimeType || "application/octet-stream",
-      size: attachment.size || fs.statSync(filePath).size,
+      fileName: sanitizeFileName(path.basename(filePath)),
+      mimeType: mimeTypeForPath(filePath),
+      size: fs.statSync(filePath).size,
       storagePath: filePath,
       createdAt: now + index
     };
@@ -1405,29 +1409,14 @@ function normalizeAttachmentPath(attachment: IncomingAttachment, workspacePath: 
     throw new ApiError("附件路径不能为空。", 400);
   }
 
-  const filePath = path.resolve(attachment.path);
-
-  if (!fs.existsSync(filePath)) {
-    throw new ApiError(`附件不存在：${attachment.fileName || filePath}`, 400);
-  }
-
-  const stat = fs.statSync(filePath);
-
-  if (!stat.isFile()) {
-    throw new ApiError(`附件必须是文件：${attachment.fileName || filePath}`, 400);
-  }
-
   try {
-    fs.accessSync(filePath, fs.constants.R_OK);
-  } catch {
-    throw new ApiError(`附件不可读：${attachment.fileName || filePath}`, 400);
-  }
-
-  if (!attachment.allowExternal && !isPathInside(workspacePath, filePath)) {
-    throw new ApiError("附件必须位于当前工作区内，或由用户明确确认引用外部路径。", 400);
-  }
-
-  return filePath;
+    if(!workspacePath || !path.isAbsolute(attachment.path) || !isPathInside(workspacePath,attachment.path)) throw Error();
+    const root=fs.realpathSync.native(workspacePath);
+    const file=fs.realpathSync.native(attachment.path);
+    if(!isPathInside(root,file) || !fs.statSync(file).isFile()) throw Error();
+    fs.accessSync(file,fs.constants.R_OK);
+    return file;
+  }catch{throw new ApiError("附件必须是当前工作区内可读的普通文件。",400)}
 }
 
 function isPathInside(parentPath: string, childPath: string) {

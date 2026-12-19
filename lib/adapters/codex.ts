@@ -1,3 +1,4 @@
+import { childEnv } from "@/lib/security/env";
 import { formatAttachmentContext, type AgentAdapter, type AgentEvent, type AdapterRunParams } from "@/lib/adapters/types";
 import { JsonRpcProcessClient, type JsonRpcMessage, isJsonRpcRequest } from "@/lib/adapters/json-rpc-process";
 import { commandExists, runProcess } from "@/lib/adapters/process-runner";
@@ -56,6 +57,7 @@ async function* runCodex(params: AdapterRunParams): AsyncIterable<AgentEvent> {
 
   const client = new JsonRpcProcessClient(codexCommand, ["app-server", "--listen", "stdio://"], {
     cwd: params.workspacePath,
+    env: childEnv("CODEX_HOME","OPENAI_API_KEY","CODEX_API_KEY"),
     shell: useShell,
     signal: params.signal
   });

@@ -17,7 +17,8 @@ export function AgentAvatar({ kind, value, slug, size = 24, agentId }: AgentAvat
   }
 
   if (kind === "uploaded") {
-    const src = agentId ? `/api/agents/${agentId}/avatar` : `/api/attachments/${value}/preview`;
+    if(!/^[a-f0-9]{64}$/.test(value)) return <AgentIcon agent={slug??"agent"} size={size}/>;
+    const src="/api/avatars?id="+value;
     return (
       <img
         alt=""

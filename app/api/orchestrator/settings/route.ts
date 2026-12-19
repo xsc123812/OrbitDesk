@@ -1,3 +1,4 @@
+import {badBody, bodyOf, plannerSettings} from "@/lib/security/body";
 import { NextResponse } from "next/server";
 import {
   getOrchestratorSettings,
@@ -13,9 +14,8 @@ export function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const body = (await request.json().catch(() => ({}))) as {
-      plannerProviderId?: string | null;
-    };
+    const body = await bodyOf(request, plannerSettings);
+    if (!body) return badBody();
     return NextResponse.json({ settings: updateOrchestratorSettings(body) });
   } catch (error) {
     return toErrorResponse(error);

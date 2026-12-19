@@ -1,3 +1,4 @@
+import {bodyOf,badBody,editRoom} from "@/lib/security/body";
 import { NextResponse } from "next/server";
 import { ApiError, deleteConversation, getConversation, updateConversation } from "@/lib/conversations/service";
 
@@ -19,11 +20,8 @@ export async function GET(_: Request, context: RouteContext) {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const { conversationId } = await context.params;
-    const body = (await request.json().catch(() => ({}))) as {
-      title?: string;
-      archived?: boolean;
-      workspacePath?: string;
-    };
+    const body=await bodyOf(request,editRoom);
+    if(!body) return badBody();
 
     return NextResponse.json({ conversation: updateConversation(conversationId, body) });
   } catch (error) {

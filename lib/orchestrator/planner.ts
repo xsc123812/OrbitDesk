@@ -1,3 +1,5 @@
+import {decodeSecret} from "@/lib/providers/secrets";
+import {providerFetch} from "@/lib/providers/network";
 import { getOrchestratorSettings, getEnvPlannerProvider } from "@/lib/providers/service";
 import type { OrchestratorContext, OrchestratorPlan, PlannerTask } from "./types";
 
@@ -88,7 +90,7 @@ export async function planOrchestratorRound(
     throw new Error("No planner provider configured. Set one in Orchestrator Settings or via ORCHESTRATOR_BASE_URL / ORCHESTRATOR_API_KEY / ORCHESTRATOR_MODEL env vars.");
   }
 
-  const apiKey = Buffer.from(provider.apiKeyEncrypted, "base64").toString("utf8");
+  const apiKey = decodeSecret(provider.apiKeyEncrypted);
   const prompt = buildPlannerPrompt(context, content);
 
   let responseText: string;
@@ -115,7 +117,7 @@ async function callAnthropicPlanner(baseUrl: string, apiKey: string, model: stri
     messages: [{ role: "user", content: prompt }]
   });
 
-  let response = await fetch(`${baseUrl}/v1/messages`, {
+  let response = await providerFetch(`${baseUrl}/v1/messages`, {
     method: "POST",
     headers: {
       "anthropic-version": "2023-06-01",
@@ -127,10 +129,9 @@ async function callAnthropicPlanner(baseUrl: string, apiKey: string, model: stri
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    if (text.toLowerCase().includes("high risk") || response.status === 400) {
+    if (response.status === 400) {
       console.warn(`[orchestrator] Planner API error ${response.status}, retrying once...`);
-      response = await fetch(`${baseUrl}/v1/messages`, {
+      response = await providerFetch(`${baseUrl}/v1/messages`, {
         method: "POST",
         headers: {
           "anthropic-version": "2023-06-01",
@@ -142,8 +143,7 @@ async function callAnthropicPlanner(baseUrl: string, apiKey: string, model: stri
       });
     }
     if (!response.ok) {
-      const retryText = await response.text().catch(() => "");
-      throw new Error(`Planner API error ${response.status}: ${retryText.slice(0, 300)}`);
+      throw new Error(`Planner API error ${response.status}`);
     }
   }
 
@@ -162,7 +162,7 @@ async function callOpenAIPlanner(baseUrl: string, apiKey: string, model: string,
     ]
   });
 
-  let response = await fetch(`${baseUrl}/chat/completions`, {
+  let response = await providerFetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -173,10 +173,9 @@ async function callOpenAIPlanner(baseUrl: string, apiKey: string, model: string,
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    if (text.toLowerCase().includes("high risk") || response.status === 400) {
+    if (response.status === 400) {
       console.warn(`[orchestrator] Planner API error ${response.status}, retrying once...`);
-      response = await fetch(`${baseUrl}/chat/completions`, {
+      response = await providerFetch(`${baseUrl}/chat/completions`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -187,8 +186,7 @@ async function callOpenAIPlanner(baseUrl: string, apiKey: string, model: string,
       });
     }
     if (!response.ok) {
-      const retryText = await response.text().catch(() => "");
-      throw new Error(`Planner API error ${response.status}: ${retryText.slice(0, 300)}`);
+      throw new Error(`Planner API error ${response.status}`);
     }
   }
 
@@ -297,7 +295,7 @@ export async function generateOrchestratorChat(context: OrchestratorContext, con
     throw new Error("No planner provider configured.");
   }
 
-  const apiKey = Buffer.from(provider.apiKeyEncrypted, "base64").toString("utf8");
+  const apiKey = decodeSecret(provider.apiKeyEncrypted);
 
   const rosterText = context.roster.map((r) => `  - ${r.alias} (${r.displayName})`).join("\n");
 

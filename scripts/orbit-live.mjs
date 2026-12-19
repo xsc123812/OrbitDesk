@@ -1,3 +1,6 @@
+import {randomBytes} from "node:crypto";
+const token=randomBytes(32).toString("hex");
+const headers={"Content-Type":"application/json",Authorization:"Bearer "+token};
 // Explicit opt-in only. This consumes real Codex and DeepSeek quotas.
 import {spawn} from "node:child_process";
 import {mkdtempSync,mkdirSync,existsSync} from "node:fs";
@@ -13,10 +16,10 @@ const root=mkdtempSync(join(tmpdir(),"orbit-live-"));
 const workspacePath=join(root,"empty");
 mkdirSync(workspacePath);
 const port=33427;
-const env={...process.env,NEXT_TELEMETRY_DISABLED:"1",ORBIT_WRITE:"0",AGENTHUB_ADAPTER_MODE:"live",AGENTHUB_DB_PATH:join(root,"live.sqlite")};
+const env={...process.env,ORBIT_SESSION:token,NEXT_TELEMETRY_DISABLED:"1",ORBIT_WRITE:"0",AGENTHUB_ADAPTER_MODE:"live",AGENTHUB_DB_PATH:join(root,"live.sqlite")};
 const child=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p",String(port)],{env,windowsHide:true,stdio:["ignore","pipe","inherit"]});
 async function api(path,body){
-  const res=await fetch("http://127.0.0.1:"+port+"/api/"+path,{signal:AbortSignal.timeout(30000),...(body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});
+  const res=await fetch("http://127.0.0.1:"+port+"/api/"+path,{signal:AbortSignal.timeout(30000),...(body?{method:"POST",headers,body:JSON.stringify(body)}:{headers})});
   const data=await res.json();
   if(!res.ok)throw Error(data.error??String(res.status));
   return data;

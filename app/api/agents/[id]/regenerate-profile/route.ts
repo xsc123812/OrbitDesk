@@ -1,3 +1,4 @@
+import {badBody, bodyOf} from "@/lib/security/body";
 import { NextRequest, NextResponse } from "next/server";
 import { regenerateRequestSchema } from "@/lib/agents/edit-schema";
 import { RegenerateProfileError, regenerateAgentProfile } from "@/lib/agents/regenerate";
@@ -12,24 +13,8 @@ type RouteContext = {
 export async function POST(request: NextRequest, context: RouteContext) {
   const { id } = await context.params;
 
-  let body: unknown = {};
-  try {
-    body = await request.json();
-  } catch {
-    body = {};
-  }
-
-  const parsed = regenerateRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      {
-        error: parsed.error.issues
-          .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
-          .join("; ")
-      },
-      { status: 400 }
-    );
-  }
+  const body = await bodyOf(request, regenerateRequestSchema);
+  if (!body) return badBody();
 
   let agent;
   try {
@@ -45,7 +30,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   try {
-    const result = await regenerateAgentProfile(agent, parsed.data);
+    const result = await regenerateAgentProfile(agent, body);
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof RegenerateProfileError) {

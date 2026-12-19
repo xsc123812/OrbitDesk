@@ -1,4 +1,5 @@
 "use client";
+import {saveWithConfirmation} from "@/components/confirmExecutor";
 
 import {
   Bot,
@@ -751,7 +752,7 @@ function CustomAgentsPanel() {
       return;
     }
     try {
-      const response = await fetch(`/api/agents/${currentAgent.id}`, {
+      const response = await saveWithConfirmation(`/api/agents/${currentAgent.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch)

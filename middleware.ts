@@ -8,6 +8,10 @@ export function middleware(req:NextRequest){
       (origin && origin!=="http://"+host) || (site && !["same-origin","none"].includes(site))) {
     return new NextResponse("Local access only",{status:403});
   }
+  const token=process.env.ORBIT_SESSION;
+  if(!token || (req.cookies.get("orbit-session")?.value!==token && req.headers.get("authorization")!=="Bearer "+token)) {
+    return NextResponse.json({error:"请通过 OrbitDesk 启动器登录。"}, {status:401});
+  }
   return NextResponse.next();
 }
 export const config={matcher:"/api/:path*"};

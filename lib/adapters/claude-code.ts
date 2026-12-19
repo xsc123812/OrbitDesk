@@ -1,3 +1,4 @@
+import { childEnv } from "@/lib/security/env";
 import { createSdkMcpServer, query, tool, type CanUseTool, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { formatAttachmentContext, type AgentAdapter, type AgentEvent, type AdapterRunParams } from "@/lib/adapters/types";
@@ -36,6 +37,7 @@ async function* runClaudeCode(params: AdapterRunParams): AsyncIterable<AgentEven
     const messages = query({
       prompt: buildPrompt(params, Boolean(params.externalSessionId)),
       options: {
+        env: childEnv('ANTHROPIC_API_KEY','CLAUDE_CODE_OAUTH_TOKEN','CLAUDE_CONFIG_DIR'),
         abortController,
         canUseTool: createPermissionHandler(params),
         cwd: params.workspacePath,

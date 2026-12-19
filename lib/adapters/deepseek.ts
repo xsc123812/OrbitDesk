@@ -1,3 +1,4 @@
+import { childEnv } from "@/lib/security/env";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runProcess } from "./process-runner";
@@ -23,7 +24,7 @@ function harness() {
   const exe = process.env.ORBIT_DSH_EXE;
   if (!exe || !existsSync(exe)) throw Error("未找到 DeepSeek Harness，请检查桌面快捷方式或 ORBIT_DSH_EXE。");
   const cli = join(dirname(exe), "resources", "app.asar", "dsh", "node_modules", "@deepseek-ai", "dsh-desktop-host", "lib", "cli.js");
-  return { exe, args: ["--expose-internals", cli, "headless"], env: { ELECTRON_RUN_AS_NODE: "1" } };
+  return { exe, args: ["--expose-internals", cli, "headless"], env: { ...childEnv("DSH_HOME",...(process.env.ORBIT_DSH_AUTH==="api"?["DEEPSEEK_API_KEY"]:[])), ELECTRON_RUN_AS_NODE: "1" } };
 }
 
 export const deepseekAdapter: AgentAdapter = {

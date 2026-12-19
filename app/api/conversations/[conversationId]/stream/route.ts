@@ -1,3 +1,4 @@
+import {getConversation} from "@/lib/conversations/service";
 import { subscribeToConversation } from "@/lib/conversations/stream-bus";
 import { listConversationInteractions } from "@/lib/interactions/service";
 
@@ -8,26 +9,22 @@ type RouteContext = {
   params: Promise<{ conversationId: string }>;
 };
 
-export async function GET(_: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
   const { conversationId } = await context.params;
+  try {getConversation(conversationId)} catch {return new Response(null,{status:404})}
+  const pending=listConversationInteractions(conversationId,"pending");
   const encoder = new TextEncoder();
   let cleanup: (() => void) | undefined;
 
   const stream = new ReadableStream({
     start(controller) {
       const send = (event: string, data: unknown) => {
-        controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        try {controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));} catch {cleanup?.()}
       };
 
       const unsubscribe = subscribeToConversation(conversationId, (event) => {
         send(event.type, event);
       });
-
-      send("connected", { ok: true });
-
-      for (const interaction of listConversationInteractions(conversationId, "pending")) {
-        send("interaction_requested", { type: "interaction_requested", interaction });
-      }
 
       const heartbeat = setInterval(() => {
         send("ping", {});
@@ -36,7 +33,13 @@ export async function GET(_: Request, context: RouteContext) {
       cleanup = () => {
         clearInterval(heartbeat);
         unsubscribe();
+        request.signal.removeEventListener("abort",cleanup!);
+        try{controller.close()}catch{}
       };
+      if(request.signal.aborted) return cleanup();
+      request.signal.addEventListener("abort",cleanup,{once:true});
+      send("connected",{ok:true});
+      for(const interaction of pending) send("interaction_requested",{type:"interaction_requested",interaction});
     },
     cancel() {
       cleanup?.();

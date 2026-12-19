@@ -1,3 +1,4 @@
+import {decodeSecret} from "@/lib/providers/secrets";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { agentInteractions, agentRuns, agents, conversations, messages, providers } from "@/lib/db/schema";
@@ -141,7 +142,7 @@ export async function continueAgentCreatorAfterChoice({
   return runPlannerRound(updated);
 }
 
-export async function confirmAgentCreatorSave(conversationId: string): Promise<RunAgentCreatorResult> {
+export async function confirmAgentCreatorSave(conversationId: string, confirmedSession?: AgentCreatorSession): Promise<RunAgentCreatorResult> {
   const session = getSession(conversationId);
   if (!session) {
     return { kind: "ignored", reason: "no active agent-creator session" };
@@ -162,6 +163,7 @@ export async function confirmAgentCreatorSave(conversationId: string): Promise<R
   }
 
   const draft = parsed.data;
+  if ((session.requireDangerConfirm || draft.tool_profile==="executor") && confirmedSession!==session) return {kind:"error",session,error:"执行档位尚未确认。"};
   const collision = getDb()
     .select({ id: agents.id })
     .from(agents)
@@ -451,7 +453,7 @@ async function callPlanner(session: AgentCreatorSession): Promise<PlannerLLMResp
     throw new Error("未配置 Planner Provider；请在 Orchestrator Settings 或环境变量中配置。");
   }
 
-  const apiKey = Buffer.from(provider.apiKeyEncrypted, "base64").toString("utf8");
+  const apiKey = decodeSecret(provider.apiKeyEncrypted);
   const userInput = session.history.length
     ? session.history[session.history.length - 1].text
     : "(空)";

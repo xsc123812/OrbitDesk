@@ -70,29 +70,20 @@ export function AgentEditPanel({
     onChange({ capabilities: draft.capabilities.filter((item) => item !== tag) });
   }
 
-  async function pickUploadedAvatar() {
-    try {
-      const response = await fetch("/api/attachments/select", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageOnly: true })
-      });
-      const payload = (await response.json()) as {
-        attachments?: Array<{ path: string; fileName: string; mimeType: string; size: number }>;
-        cancelled?: boolean;
-        error?: string;
-      };
-      if (payload.cancelled) return;
-      if (payload.error) {
-        onChange({ avatarKind: "emoji", avatarValue: "🤖" });
-        return;
-      }
-      const first = payload.attachments?.[0];
-      if (!first) return;
-      onChange({ avatarKind: "uploaded", avatarValue: first.path });
-    } catch {
-      onChange({ avatarKind: "emoji", avatarValue: "🤖" });
-    }
+  function pickUploadedAvatar() {
+    const picker=document.createElement("input");
+    picker.type="file"; picker.accept="image/png,image/jpeg,image/gif,image/webp";
+    picker.onchange=async()=>{
+      const file=picker.files?.[0]; if(!file) return;
+      try {
+        if(file.size>1048576) throw Error("头像不能超过 1 MB");
+        const res=await fetch("/api/avatars",{method:"POST",body:file});
+        const data=await res.json();
+        if(!res.ok || !data.id) throw Error(data.error||"上传失败");
+        onChange({avatarKind:"uploaded",avatarValue:data.id});
+      }catch(e){window.alert(e instanceof Error?e.message:"上传失败")}
+    };
+    picker.click();
   }
 
   function pickEmojiAvatar() {
@@ -217,7 +208,7 @@ export function AgentEditPanel({
                 </option>
               ))}
             </select>
-            {isExecutor ? <div className="profile-danger-hint">⚠️ 高危：全权限执行，需谨慎使用</div> : null}
+            {isExecutor ? <div className="profile-danger-hint">⚠️ 执行档位需要二次确认，命令仍受权限检查</div> : null}
           </div>
         </div>
 

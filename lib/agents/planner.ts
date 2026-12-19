@@ -1,3 +1,4 @@
+import {providerFetch} from "@/lib/providers/network";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { providers } from "@/lib/db/schema";
@@ -136,7 +137,7 @@ export async function callAnthropicPlanner(
   system: string,
   prompt: string
 ): Promise<PlannerExtractionResult> {
-  const response = await fetch(`${baseUrl}/v1/messages`, {
+  const response = await providerFetch(`${baseUrl}/v1/messages`, {
     method: "POST",
     headers: {
       "anthropic-version": "2023-06-01",
@@ -155,8 +156,7 @@ export async function callAnthropicPlanner(
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(`Planner API error ${response.status}: ${text.slice(0, 200)}`);
+    throw new Error(`Planner API error ${response.status}`);
   }
 
   const data = (await response.json()) as {
@@ -177,7 +177,7 @@ export async function callOpenAIPlanner(
   system: string,
   prompt: string
 ): Promise<PlannerExtractionResult> {
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const response = await providerFetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -205,8 +205,7 @@ export async function callOpenAIPlanner(
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(`Planner API error ${response.status}: ${text.slice(0, 200)}`);
+    throw new Error(`Planner API error ${response.status}`);
   }
 
   const data = (await response.json()) as {

@@ -1,3 +1,4 @@
+import {bodyOf,badBody,boardBody} from "@/lib/security/body";
 import { changeBoard,readBoard } from "@/lib/orbit/tasks";
 import { ApiError } from "@/lib/conversations/service";
 
@@ -7,7 +8,8 @@ export function GET(request:Request){
 
 export async function POST(request:Request){
   try {
-    const input=await request.json();
+    const input=await bodyOf(request,boardBody);
+    if(!input) return badBody();
     if(typeof input?.group!=="string") throw new ApiError("缺少群聊",400);
     return Response.json(changeBoard(input.group,input));
   } catch(e) {

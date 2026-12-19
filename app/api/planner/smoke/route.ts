@@ -1,3 +1,5 @@
+import {decodeSecret} from "@/lib/providers/secrets";
+import {providerFetch} from "@/lib/providers/network";
 import { NextResponse } from "next/server";
 import { getEnvPlannerProvider } from "@/lib/providers/service";
 
@@ -17,7 +19,7 @@ export async function GET() {
     );
   }
 
-  const apiKey = Buffer.from(provider.apiKeyEncrypted, "base64").toString("utf8");
+  const apiKey = decodeSecret(provider.apiKeyEncrypted);
 
   const systemPrompt = `You are a planning assistant. Given a user request, break it into 1–3 sub-tasks and return ONLY a JSON object in this exact shape (no markdown, no extra text):
 {"phase":"execute","mode":"parallel_investigation","tasks":[{"id":"task_1","assignee":"claude-code","description":"..."},{"id":"task_2","assignee":"codex","description":"..."}]}`;
@@ -28,7 +30,7 @@ export async function GET() {
     let response: Response;
 
     if (provider.protocol === "anthropic") {
-      response = await fetch(`${provider.baseUrl}/v1/messages`, {
+      response = await providerFetch(`${provider.baseUrl}/v1/messages`, {
         method: "POST",
         headers: {
           "anthropic-version": "2023-06-01",
@@ -44,7 +46,7 @@ export async function GET() {
         signal: AbortSignal.timeout(30000)
       }).catch((error) => ({ ok: false, status: 0, text: async () => String(error) }) as Response);
     } else {
-      response = await fetch(`${provider.baseUrl}/chat/completions`, {
+      response = await providerFetch(`${provider.baseUrl}/chat/completions`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -64,9 +66,8 @@ export async function GET() {
     }
 
     if (!response.ok) {
-      const text = (await response.text().catch(() => "")).slice(0, 480);
       const status = response.status > 0 ? `HTTP ${response.status}` : "请求失败";
-      return NextResponse.json({ ok: false, message: text ? `${status}: ${text}` : status }, { status: 502 });
+      return NextResponse.json({ ok: false, message: status }, { status: 502 });
     }
 
     const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;

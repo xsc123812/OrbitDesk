@@ -12,14 +12,6 @@
   涉及修改文件：`lib/adapters/opencode.ts`（`extractText`、`eventFromSessionUpdate`）
   验收标准：`@opencode hi`、`@opencode 你好` 等简单对话能正常返回 assistant 文本且 message/run 状态为 `done`；不再出现 `OpenCode completed without returning assistant text.`；`npm run typecheck`、`npm run build` 通过。
 
-- 时间：2026-05-22 20:21
-  优先级：待定
-  所属范围：构建
-  问题/目标：`npm audit` 报告 Next.js 依赖链中的 `postcss <8.5.10` 存在 moderate 级别安全告警。
-  解决方案：等待 Next.js 发布包含安全依赖修复的兼容版本后升级，或评估可控的 package override；不要使用当前 `npm audit fix --force` 给出的破坏性降级方案。
-  涉及修改文件：`package.json`、`package-lock.json`
-  验收标准：`npm audit --audit-level=moderate` 不再报告该 `postcss` 告警，且 `npm run build`、`npm run typecheck` 通过。
-
 - 时间：2026-06-09
   优先级：P2
   所属范围：构建 / Next.js 15.5.18 Windows 沙箱
@@ -37,6 +29,15 @@
   验收标准：连续两次 sendMessage 同类 implement_review plan 不再撞 PK；`agent_runs.status` 在群聊 run 路径下能正确进入 `running` → `done`；`scripts/smoke-v37-c3-e2e.mjs` 跑出 `interaction_requested` 事件 + `POST respond` 后 message 进入 `done`；`npm run typecheck` 通过。
 
 ## 已做
+
+- 时间：2026-05-22 20:21
+  优先级：待定
+  所属范围：构建
+  问题/目标：`npm audit` 报告 Next.js 依赖链中的 `postcss <8.5.10` 存在 moderate 级别安全告警。
+  解决方案：升级 Next.js 至 15.5.31，并让 Next.js 复用根项目锁定的 PostCSS 8.5.35。
+  涉及修改文件：`package.json`、`package-lock.json`
+  验收标准：`npm audit --audit-level=moderate` 不再报告该 `postcss` 告警，且 `npm run build`、`npm run typecheck` 通过。
+  完成时间：2026-12-19
 
 - 时间：2026-06-08
   优先级：P1

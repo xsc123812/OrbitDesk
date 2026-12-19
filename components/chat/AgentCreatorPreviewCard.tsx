@@ -107,7 +107,7 @@ export function AgentCreatorPreviewCard({
             onChange={(event) => setDangerConfirmed(event.target.checked)}
             type="checkbox"
           />
-          <span>我了解 executor 档位会允许 Agent 执行任意命令，包括 rm -rf 等高危操作。</span>
+          <span>我了解助手可以申请执行命令，运行时仍需接受权限检查。</span>
         </label>
       ) : null}
 

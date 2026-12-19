@@ -5,6 +5,7 @@ export type ValidationResult =
   | { ok: false; error: string };
 
 export function validatePlan(plan: OrchestratorPlan, roster: RosterMember[]): ValidationResult {
+  if(!plan.tasks.length || plan.tasks.length>32 || new Set(plan.tasks.map(t=>t.id)).size!==plan.tasks.length) return {ok:false,error:"任务清单为空、超限或 ID 重复。"};
   const aliases = new Set(roster.map((r) => r.alias));
 
   for (const task of plan.tasks) {

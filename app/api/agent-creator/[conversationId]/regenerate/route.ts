@@ -1,3 +1,4 @@
+import {badBody, bodyOf, creatorInstruction} from "@/lib/security/body";
 import { NextResponse } from "next/server";
 import { regenerateAgentCreatorProfile } from "@/lib/skills/agent-creator/runner";
 
@@ -10,7 +11,8 @@ type RouteContext = {
 export async function POST(request: Request, context: RouteContext) {
   try {
     const { conversationId } = await context.params;
-    const body = (await request.json().catch(() => ({}))) as { instruction?: string };
+    const body = await bodyOf(request, creatorInstruction);
+    if (!body) return badBody();
     const result = await regenerateAgentCreatorProfile(conversationId, body.instruction);
     if (result.kind === "ignored") {
       return NextResponse.json({ error: result.reason }, { status: 404 });

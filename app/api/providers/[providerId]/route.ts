@@ -1,3 +1,4 @@
+import {bodyOf,providerBody,badBody} from "@/lib/security/body";
 import { NextResponse } from "next/server";
 import { deleteProvider, ProviderApiError, updateProvider } from "@/lib/providers/service";
 import type { ProviderInput } from "@/lib/providers/types";
@@ -11,7 +12,8 @@ type RouteContext = {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const { providerId } = await context.params;
-    const body = (await request.json().catch(() => ({}))) as ProviderInput;
+    const body=await bodyOf(request,providerBody);
+    if(!body) return badBody();
     return NextResponse.json({ provider: updateProvider(providerId, body) });
   } catch (error) {
     return toErrorResponse(error);

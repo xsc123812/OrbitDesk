@@ -1,3 +1,4 @@
+import {backgroundFailure} from "./failure";
 import { and, eq } from "drizzle-orm";
 import fs from "node:fs";
 import path from "node:path";
@@ -128,7 +129,7 @@ export function startAgentRun({
     orchestratorTaskId,
     teamPrompt,
     signal: controller.signal
-  }).then(onSettled, onSettled);
+  }).then(onSettled).catch(()=>backgroundFailure(conversationId));
 
   return { runId, assistantMessageId };
 }

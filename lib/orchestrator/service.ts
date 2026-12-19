@@ -1,3 +1,4 @@
+import {backgroundFailure} from "@/lib/conversations/failure";
 import { eq, desc, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { orchestratorRuns, orchestratorTasks, messages, conversations, conversationAgents } from "@/lib/db/schema";
@@ -19,7 +20,15 @@ import { aggregateResults } from "./aggregator";
 import type { OrchestratorPlan, OrchestratorTaskRecord } from "./types";
 
 setTaskCompletedCallback((taskId, status, messageId, error) => {
-  void handleTaskCompleted(taskId, status, messageId, error);
+  void handleTaskCompleted(taskId, status, messageId, error).catch(()=>{
+    try {
+      const task=getTaskById(taskId);
+      if(task){
+        const run=getDb().select().from(orchestratorRuns).where(eq(orchestratorRuns.id,task.orchestratorRunId)).get();
+        backgroundFailure(task.conversationId,run?.userMessageId??undefined);
+      }
+    }catch{console.error("无法保存调度失败状态。")}
+  });
 });
 
 export async function processGroupMessage(
@@ -269,7 +278,8 @@ async function executePlan(
 
   const now2 = Date.now();
   const roundId = `round-${now2}`;
-  for (const task of plan.tasks) {
+  for (const original of plan.tasks) {
+    const task={...original,id:runId+":"+original.id,dependsOn:original.dependsOn?.map(id=>runId+":"+id)};
     const conversationAgentId = aliasToConversationAgentId.get(task.assigneeAlias);
     if (!conversationAgentId) {
       db.insert(orchestratorTasks)
@@ -344,7 +354,7 @@ async function executePlan(
     message: orchestratorMessage(dispatchMessageId, dispatchContent, "done", now + 1)
   });
 
-  dispatchRunnableTasks(runId, conversationId, context.workspacePath);
+  await dispatchRunnableTasks(runId, conversationId, context.workspacePath);
 }
 
 async function dispatchRunnableTasks(
@@ -395,7 +405,7 @@ async function dispatchRunnableTasks(
       });
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
-      updateTaskStatus(task.id, "error", { error });
+      await handleTaskCompleted(task.id,"error",undefined,error);
     }
   }
 }
@@ -415,25 +425,30 @@ async function handleTaskCompleted(
     error
   });
 
-  if (status === "error") {
-    const allTasks = listTasksForRun(task.orchestratorRunId);
-    for (const t of allTasks) {
-      if (t.status !== "pending") continue;
-      const deps = t.dependsOnJson ? (JSON.parse(t.dependsOnJson) as string[]) : [];
-      if (deps.includes(taskId)) {
-        updateTaskStatus(t.id, "cancelled", { error: "dependency_failed" });
+  if (status !== "done") {
+    const pending = listTasksForRun(task.orchestratorRunId).filter(t => t.status === "pending");
+    const blocked = new Set([taskId]);
+    // Iteration also visits newly added descendants, independent of plan order.
+    for (const parent of blocked) {
+      for (const t of pending) {
+        if (blocked.has(t.id) || !t.dependsOnJson) continue;
+        if ((JSON.parse(t.dependsOnJson) as string[]).includes(parent)) {
+          blocked.add(t.id);
+          updateTaskStatus(t.id, "cancelled", { error: "dependency_failed" });
+        }
       }
     }
   }
 
   if (areAllTasksTerminal(task.orchestratorRunId)) {
     await finalizeOrchestratorRun(task.orchestratorRunId);
-  } else {
+  } else if (status === "done") {
     // Try to dispatch more tasks that may now have their dependencies satisfied
     const run = db.select().from(orchestratorRuns).where(eq(orchestratorRuns.id, task.orchestratorRunId)).get();
     if (run) {
       const conv = db.select().from(conversations).where(eq(conversations.id, task.conversationId)).get();
-      dispatchRunnableTasks(task.orchestratorRunId, task.conversationId, conv?.workspacePath || process.cwd());
+      if(!conv?.workspacePath) throw Error("工作区不可用");
+      await dispatchRunnableTasks(task.orchestratorRunId, task.conversationId, conv.workspacePath);
     }
   }
 }

@@ -1,3 +1,5 @@
+import {decodeSecret} from "@/lib/providers/secrets";
+import {providerFetch} from "@/lib/providers/network";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { agentInteractions, agentRuns, conversations, messages, providers, skills } from "@/lib/db/schema";
@@ -386,7 +388,7 @@ async function callPlanner(session: SkillCreatorSession): Promise<SkillCreatorLL
     throw new Error("未配置 Planner Provider；请在 Orchestrator Settings 或环境变量中配置。");
   }
 
-  const apiKey = Buffer.from(provider.apiKeyEncrypted, "base64").toString("utf8");
+  const apiKey = decodeSecret(provider.apiKeyEncrypted);
   const userInput = session.history.length ? session.history[session.history.length - 1].text : "(空)";
   const prompt = buildSkillCreatorPrompt({
     partialDraft: session.draft,
@@ -522,7 +524,7 @@ async function callAnthropicPlanner(
   system: string,
   prompt: string
 ): Promise<SkillCreatorExtractionResult> {
-  const response = await fetch(`${baseUrl}/v1/messages`, {
+  const response = await providerFetch(`${baseUrl}/v1/messages`, {
     method: "POST",
     headers: {
       "anthropic-version": "2023-06-01",
@@ -541,8 +543,7 @@ async function callAnthropicPlanner(
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(`Planner API error ${response.status}: ${text.slice(0, 200)}`);
+    throw new Error(`Planner API error ${response.status}`);
   }
 
   const data = (await response.json()) as { content?: Array<{ type: string; name?: string; input?: unknown }> };
@@ -561,7 +562,7 @@ async function callOpenAIPlanner(
   system: string,
   prompt: string
 ): Promise<SkillCreatorExtractionResult> {
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const response = await providerFetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -581,8 +582,7 @@ async function callOpenAIPlanner(
   });
 
   if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(`Planner API error ${response.status}: ${text.slice(0, 200)}`);
+    throw new Error(`Planner API error ${response.status}`);
   }
 
   const data = (await response.json()) as {

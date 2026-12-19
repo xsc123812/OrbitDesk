@@ -1,4 +1,5 @@
 "use client";
+import {saveWithConfirmation} from "@/components/confirmExecutor";
 
 import { useCallback, useEffect, useState } from "react";
 import { OrbitPanel } from "./OrbitPanel";
@@ -454,7 +455,7 @@ export function AppShell() {
     if (!activeConversationId) return;
     setAgentCreatorPreview((current) => ({ ...current, status: "saving", error: undefined }));
     try {
-      const response = await fetch(`/api/agent-creator/${activeConversationId}/save`, {
+      const response = await saveWithConfirmation(`/api/agent-creator/${activeConversationId}/save`, {
         method: "POST"
       });
       const payload = (await response.json()) as { result?: { kind: string }; error?: string };

@@ -1,3 +1,4 @@
+import {bodyOf,badBody,messageBody} from "@/lib/security/body";
 import { NextResponse } from "next/server";
 import { ApiError, sendMessage, type IncomingAttachment } from "@/lib/conversations/service";
 
@@ -5,12 +6,8 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as {
-      conversationId?: string;
-      content?: string;
-      attachments?: IncomingAttachment[];
-      skillSlug?: string;
-    };
+    const body=await bodyOf(request,messageBody);
+    if(!body) return badBody();
 
     if (!body.conversationId) {
       throw new ApiError("缺少 conversationId。", 400);

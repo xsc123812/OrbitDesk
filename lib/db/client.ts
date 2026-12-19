@@ -1,3 +1,4 @@
+import {migrateKeys} from "@/lib/providers/secrets";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import fs from "node:fs";
@@ -13,7 +14,7 @@ let sqlite: Database.Database | undefined;
 
 export function getDb() {
   if (!sqlite) {
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true, mode: 0o700 });
     sqlite = new Database(dbPath);
     sqlite.pragma("journal_mode = WAL");
     sqlite.pragma("foreign_keys = ON");
@@ -21,6 +22,7 @@ export function getDb() {
 
   if (!initialized) {
     migrate(sqlite);
+    migrateKeys(sqlite);
     seedAgents(drizzle(sqlite, { schema }));
     initialized = true;
   }

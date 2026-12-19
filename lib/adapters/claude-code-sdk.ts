@@ -1,3 +1,5 @@
+import {publicDestination} from "@/lib/providers/network";
+import { childEnv } from "@/lib/security/env";
 import { createSdkMcpServer, query, tool, type CanUseTool, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { formatAttachmentContext, type AdapterRunParams, type AgentAdapter, type AgentEvent } from "@/lib/adapters/types";
@@ -69,6 +71,8 @@ async function* runClaudeCodeSdk(params: AdapterRunParams): AsyncIterable<AgentE
   }
 
   try {
+    const destination=await publicDestination(provider.baseUrl);
+    if(destination.url.hostname!=="api.anthropic.com") throw Error("Claude SDK 仅接受 Anthropic 官方服务。");
     const profile = getProfileMeta(resolveToolProfile(params));
     const messages = query({
       prompt: buildPrompt(params, Boolean(params.externalSessionId)),
@@ -164,7 +168,7 @@ function resolveToolProfile(params: AdapterRunParams): ToolProfile {
 
 function buildSdkEnv(provider: ReturnType<typeof getAnthropicRuntimeProvider> & {}) {
   return {
-    ...process.env,
+    ...childEnv(),
     ANTHROPIC_API_KEY: provider.apiKey,
     ANTHROPIC_BASE_URL: provider.baseUrl,
     CLAUDE_AGENT_SDK_CLIENT_APP: "agenthub/0.1.0"

@@ -43,8 +43,9 @@ async function* runHermes(params: AdapterRunParams): AsyncIterable<AgentEvent> {
 
   yield { type: "run_status", status: "running" };
 
-  const result = await runHermesShell(`cd "${toWslPath(params.workspacePath)}" && hermes --oneshot ${shellQuote(buildPrompt(params))}`, {
+  const result = await runHermesShell('cd -- "$1" && exec hermes --oneshot "$2"', {
     signal: params.signal,
+    args: [toWslPath(params.workspacePath),buildPrompt(params)],
     timeoutMs: 10 * 60 * 1000
   });
 
@@ -68,12 +69,13 @@ async function* runHermes(params: AdapterRunParams): AsyncIterable<AgentEvent> {
 function runHermesShell(
   script: string,
   options: {
+    args?: string[];
     env?: Record<string, string>;
     signal?: AbortSignal;
     timeoutMs?: number;
   } = {}
 ) {
-  return runProcess("wsl.exe", ["-d", wslDistro, "--", "bash", "-lc", script], {
+  return runProcess("wsl.exe", ["-d", wslDistro, "--", "bash", "-lc", script, "orbit", ...(options.args??[])], {
     env: options.env,
     signal: options.signal,
     timeoutMs: options.timeoutMs
@@ -104,10 +106,6 @@ function toWslPath(workspacePath: string) {
   }
 
   return `/mnt/${match[1].toLowerCase()}/${match[2]}`;
-}
-
-function shellQuote(value: string) {
-  return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
 function firstLine(value: string) {

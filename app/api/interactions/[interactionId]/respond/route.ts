@@ -1,5 +1,6 @@
+import {bodyOf,decision,badBody} from "@/lib/security/body";
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { agentInteractions } from "@/lib/db/schema";
 import { InteractionError, resolveInteraction } from "@/lib/interactions/service";
@@ -16,9 +17,8 @@ type RouteContext = {
 export async function POST(request: Request, context: RouteContext) {
   try {
     const { interactionId } = await context.params;
-    const body = (await request.json()) as InteractionDecision;
-
-    validateDecision(body);
+    const body=await bodyOf(request,decision);
+    if(!body) return badBody();
 
     const row = getDb()
       .select()
@@ -30,6 +30,13 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "交互请求不存在。" }, { status: 404 });
     }
 
+    if(row.status!=="pending") throw new InteractionError("交互已处理。",409);
+    if(isAgentCreatorInteraction(row.agentId)||isSkillCreatorInteraction(row.agentId)){
+      if(body.kind!=="choice" || row.kind!=="choice")return badBody();
+      const claimed=getDb().update(agentInteractions).set({status:"answered",responseJson:JSON.stringify(body),resolvedAt:Date.now()})
+        .where(and(eq(agentInteractions.id,interactionId),eq(agentInteractions.status,"pending"))).run();
+      if(!claimed.changes)throw new InteractionError("交互已处理。",409);
+    }
     if (isAgentCreatorInteraction(row.agentId)) {
       // /agent-creator 内部 Choice 卡：走专属 runner，避免污染 V1.5 run-bridge 流程
       if (body.kind !== "choice") {
@@ -52,17 +59,7 @@ export async function POST(request: Request, context: RouteContext) {
         return NextResponse.json({ error: result.error }, { status: 400 });
       }
 
-      // 标 interaction 为 answered，模拟 V1.5 resolveInteraction 的副作用
-      const now = Date.now();
-      getDb()
-        .update(agentInteractions)
-        .set({
-          status: "answered",
-          responseJson: JSON.stringify(body),
-          resolvedAt: now
-        })
-        .where(eq(agentInteractions.id, interactionId))
-        .run();
+
 
       return NextResponse.json({
         interaction: {
@@ -95,16 +92,7 @@ export async function POST(request: Request, context: RouteContext) {
         return NextResponse.json({ error: result.error }, { status: 400 });
       }
 
-      const now = Date.now();
-      getDb()
-        .update(agentInteractions)
-        .set({
-          status: "answered",
-          responseJson: JSON.stringify(body),
-          resolvedAt: now
-        })
-        .where(eq(agentInteractions.id, interactionId))
-        .run();
+
 
       return NextResponse.json({
         interaction: {
@@ -128,20 +116,4 @@ export async function POST(request: Request, context: RouteContext) {
 
     return NextResponse.json({ error: "处理交互回应失败。" }, { status: 500 });
   }
-}
-
-function validateDecision(value: InteractionDecision) {
-  if (!value || typeof value !== "object") {
-    throw new Error("回应不能为空。");
-  }
-
-  if (value.kind === "approval" && typeof value.approved === "boolean") {
-    return;
-  }
-
-  if (value.kind === "choice" && Array.isArray(value.selectedOptionIds)) {
-    return;
-  }
-
-  throw new Error("回应格式不正确。");
 }

@@ -1,3 +1,4 @@
+import {decodeSecret} from "@/lib/providers/secrets";
 import { z } from "zod";
 import type { AgentSummary } from "@/lib/agents/types";
 import {
@@ -63,7 +64,7 @@ export async function regenerateAgentProfile(
     );
   }
 
-  const apiKey = Buffer.from(provider.apiKeyEncrypted, "base64").toString("utf8");
+  const apiKey = decodeSecret(provider.apiKeyEncrypted);
   const partialDraft = agentSummaryToPartialDraft(agent);
   const prompt = buildPlannerPrompt({
     partialDraft,

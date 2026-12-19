@@ -1,3 +1,4 @@
+import { childEnv } from "@/lib/security/env";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 
 type JsonRpcRequest = {
@@ -47,7 +48,7 @@ export class JsonRpcProcessClient {
   ) {
     this.child = spawn(command, args, {
       cwd: options.cwd,
-      env: options.env ? { ...process.env, ...options.env } : process.env,
+      env: { ...childEnv(), ...options.env },
       shell: options.shell,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true

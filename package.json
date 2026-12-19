@@ -3,8 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -H 127.0.0.1",
+    "dev": "node scripts/orbit-start.mjs --dev",
     "build": "node scripts/orbit-build.mjs",
+    "test:security": "node scripts/orbit-security.mjs",
     "test:orbit": "node scripts/orbit-smoke.mjs",
     "start": "node scripts/orbit-start.mjs",
     "typecheck": "tsc --noEmit"
@@ -27,7 +28,10 @@
     "rehype-raw": "^7.0.0",
     "remark-gfm": "^4.0.1",
     "shiki": "^4.1.0",
-    "ws": "^8.21.0"
+    "ws": "^8.21.0",
+    "sharp": "^0.35.6",
+    "ipaddr.js": "^2.2.0",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
@@ -39,5 +43,11 @@
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.3"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "$postcss"
+    },
+    "sharp": "$sharp"
   }
 }

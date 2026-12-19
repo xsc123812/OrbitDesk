@@ -8,7 +8,7 @@ export type ProfileMeta = {
   /** 对非专业用户的简短解释 */
   description: string;
   /** 落到 Claude Agent SDK 时的 permissionMode（V3.4 启用） */
-  permissionMode: "plan" | "acceptEdits" | "bypassPermissions";
+  permissionMode: "plan" | "acceptEdits" | "default";
   /** SDK allowedTools（V3.4 启用） */
   allowedTools: string[];
   /** SDK disallowedTools（V3.4 启用） */
@@ -43,12 +43,12 @@ const codeAuthorProfile: ProfileMeta = {
 
 const executorProfile: ProfileMeta = {
   key: "executor",
-  name: "全权限执行",
-  description: "可执行任意命令并修改任意文件；用于需要跑构建 / 部署的场景。",
-  permissionMode: "bypassPermissions",
+  name: "审批后执行",
+  description: "可申请执行命令，仍需通过 SDK 权限审批。",
+  permissionMode: "default",
   allowedTools: [],
   disallowedTools: ["Bash(rm -rf /)", "Bash(sudo *)"],
-  allowDangerouslySkipPermissions: true,
+  allowDangerouslySkipPermissions: false,
   dangerous: true
 };
 

@@ -1,3 +1,6 @@
+import {providerFetch} from "@/lib/providers/network";
+import {encodeSecret,decodeSecret} from "./secrets";
+import {providerUrl} from "./network";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { getDb } from "@/lib/db/client";
@@ -77,6 +80,7 @@ export function updateProvider(providerId: string, input: ProviderInput) {
     current,
     requireSecret: false
   });
+  if(!normalized.apiKey && normalized.baseUrl!==current.baseUrl) throw new ProviderApiError("更换地址需要重新填写密钥。");
   const updated = {
     name: normalized.name,
     protocol: normalized.protocol,
@@ -177,6 +181,7 @@ function normalizeProviderInput(
   const baseUrl = normalizeBaseUrl(input.baseUrl ?? options.current?.baseUrl);
   const defaultModel = normalizeText(input.defaultModel ?? options.current?.defaultModel, "默认模型不能为空。");
   const enabled = input.enabled ?? options.current?.enabled ?? true;
+  if(input.apiKey!==undefined && typeof input.apiKey!=="string") throw new ProviderApiError("密钥类型错误。");
   const apiKey = input.apiKey?.trim() ?? "";
 
   if (options.requireSecret && apiKey.length === 0) {
@@ -208,12 +213,9 @@ function normalizeBaseUrl(value: string | undefined) {
   const trimmed = normalizeText(value, "Base URL 不能为空。").replace(/\/+$/, "");
 
   try {
-    const url = new URL(trimmed);
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      throw new Error("invalid protocol");
-    }
+    providerUrl(trimmed);
   } catch {
-    throw new ProviderApiError("Base URL 必须是有效的 http(s) URL。");
+    throw new ProviderApiError("请使用获准的 HTTPS Provider 域名。");
   }
 
   return trimmed;
@@ -225,31 +227,15 @@ function toSummary(provider: ProviderRow): ProviderSummary {
     name: provider.name,
     protocol: provider.protocol,
     baseUrl: provider.baseUrl,
-    maskedKey: maskSecret(decodeSecret(provider.apiKeyEncrypted)),
+    maskedKey: provider.apiKeyEncrypted ? "已配置" : "未配置",
     defaultModel: provider.defaultModel,
     enabled: provider.enabled,
     lastCheckStatus: provider.lastCheckStatus,
-    lastCheckMessage: provider.lastCheckMessage,
+    lastCheckMessage: provider.lastCheckStatus==="error"?"连接失败":provider.lastCheckMessage,
     lastCheckedAt: provider.lastCheckedAt,
     createdAt: provider.createdAt,
     updatedAt: provider.updatedAt
   };
-}
-
-function encodeSecret(secret: string) {
-  return Buffer.from(secret, "utf8").toString("base64");
-}
-
-function decodeSecret(secret: string) {
-  return Buffer.from(secret, "base64").toString("utf8");
-}
-
-function maskSecret(secret: string) {
-  if (secret.length <= 8) {
-    return "••••";
-  }
-
-  return `${secret.slice(0, 4)}••••${secret.slice(-4)}`;
 }
 
 export function getEnvPlannerProvider(): ProviderRow | null {
@@ -325,7 +311,7 @@ async function callProvider(provider: ProviderRow, apiKey: string) {
 }
 
 async function callOpenAiCompatible(provider: ProviderRow, apiKey: string) {
-  const response = await fetch(`${provider.baseUrl}/chat/completions`, {
+  const response = await providerFetch(`${provider.baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -344,7 +330,7 @@ async function callOpenAiCompatible(provider: ProviderRow, apiKey: string) {
 }
 
 async function callAnthropicCompatible(provider: ProviderRow, apiKey: string) {
-  const response = await fetch(`${provider.baseUrl}/v1/messages`, {
+  const response = await providerFetch(`${provider.baseUrl}/v1/messages`, {
     method: "POST",
     headers: {
       "anthropic-version": "2023-06-01",
@@ -367,7 +353,6 @@ async function summarizeProviderResponse(response: Response) {
     return { ok: true, message: "Provider 测试通过。" };
   }
 
-  const text = (await response.text().catch(() => "")).slice(0, 240);
   const status = response.status > 0 ? `HTTP ${response.status}` : "请求失败";
-  return { ok: false, message: text ? `${status}: ${text}` : status };
+  return { ok: false, message: status };
 }

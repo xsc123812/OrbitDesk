@@ -1,3 +1,5 @@
+import {badBody, bodyOf} from "@/lib/security/body";
+import {checkExecutor} from "@/lib/security/confirm";
 import { NextRequest, NextResponse } from "next/server";
 import { agentUpdateSchema } from "@/lib/agents/edit-schema";
 import { publishAgentEvent } from "@/lib/agents/stream-bus";
@@ -33,23 +35,16 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const { id } = await context.params;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是合法 JSON。" }, { status: 400 });
-  }
-
-  const parsed = agentUpdateSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ") },
-      { status: 400 }
-    );
-  }
+  const body = await bodyOf(request, agentUpdateSchema);
+  if (!body) return badBody();
 
   try {
-    const agent = updateSelfBuiltAgent(id, parsed.data);
+    const current=getSelfBuiltAgentById(id);
+    if((body.toolProfile??current.toolProfile)==="executor"){
+      const challenge=checkExecutor("edit:"+id,[current,body],request);
+      if(challenge) return challenge;
+    }
+    const agent = updateSelfBuiltAgent(id, body);
     publishAgentEvent({ type: "agent_updated", agentId: id, agent });
     return NextResponse.json({ agent });
   } catch (error) {

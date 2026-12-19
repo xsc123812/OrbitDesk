@@ -235,12 +235,8 @@ export function Composer({
 
       const nextAttachments = payload.attachments
         .filter((attachment) => !imageOnly || attachment.mimeType.startsWith("image/"))
-        .map((attachment) =>
-          isExternalPath(attachment.path, workspacePath)
-            ? { ...attachment, allowExternal: confirmExternalAttachment(attachment.path) }
-            : attachment
-        )
-        .filter((attachment) => !isExternalPath(attachment.path, workspacePath) || attachment.allowExternal);
+        .filter(a=>!isExternalPath(a.path,workspacePath));
+      if(nextAttachments.length!==payload.attachments.length) setAttachmentError("仅支持工作区内的附件，请先将文件放入当前项目。");
 
       setAttachments((current) => {
         const updated = [...current, ...nextAttachments].slice(0, 8);
@@ -390,6 +386,7 @@ export function Composer({
           </button>
           <button
             className="workspace-pill"
+            title="选择后，助手可按权限访问该目录及其子目录。请仅选择可信项目。"
             disabled={disabled || !onWorkspaceSelect || isSelectingWorkspace}
             onClick={handleWorkspaceClick}
             type="button"
@@ -470,8 +467,4 @@ function isExternalPath(filePath: string, workspacePath?: string) {
 
 function normalizePath(filePath: string) {
   return filePath.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-}
-
-function confirmExternalAttachment(filePath: string) {
-  return window.confirm(`该附件不在当前工作区内，是否仍要作为上下文提供给 Agent？\n\n${filePath}`);
 }

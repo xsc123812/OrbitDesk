@@ -1,3 +1,4 @@
+import { childEnv } from "@/lib/security/env";
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { Readable, Writable } from "node:stream";
@@ -74,8 +75,8 @@ async function* runOpenCodeAdapter(params: AdapterRunParams): AsyncIterable<Agen
   let stderr = "";
   const child = spawn(opencodeCommand, ["acp", "--cwd", params.workspacePath], {
     cwd: params.workspacePath,
-    env: process.env,
-    shell: process.platform === "win32",
+    env: childEnv(),
+    shell: false,
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true
   });
@@ -361,7 +362,7 @@ function runOpenCode(
   return runProcess(opencodeCommand, args, {
     cwd: process.cwd(),
     signal: options.signal,
-    shell: process.platform === "win32",
+    shell: false,
     timeoutMs: options.timeoutMs,
     onStdout: options.onStdout,
     onStderr: options.onStderr
@@ -641,7 +642,8 @@ function contentFromChoiceDecision(
 
 function resolveOpenCodeCommand() {
   if (process.env.AGENTHUB_OPENCODE_COMMAND) {
-    return process.env.AGENTHUB_OPENCODE_COMMAND;
+    const command=process.env.AGENTHUB_OPENCODE_COMMAND;
+    if(process.platform!=="win32" || /\.exe$/i.test(command)) return command;
   }
 
   if (process.platform === "win32" && process.env.APPDATA) {
@@ -652,7 +654,7 @@ function resolveOpenCodeCommand() {
     }
   }
 
-  return process.platform === "win32" ? "opencode.cmd" : "opencode";
+  return process.platform === "win32" ? "opencode.exe" : "opencode";
 }
 
 class AsyncEventQueue<T> {

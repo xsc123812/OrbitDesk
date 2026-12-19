@@ -1,0 +1,9 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>OrbitDesk</title>
+<p>正在连接本机工作台…</p><script>
+const key=location.hash.slice(1);
+history.replaceState(null,"","/orbit-login.html");
+fetch("/api/session",{method:"POST",headers:{Authorization:"Bearer "+key}}).then(r=>{
+  if(!r.ok) throw Error();
+  location.replace("/");
+}).catch(()=>document.querySelector("p").textContent="此启动链接已失效，请从桌面快捷方式重新启动 OrbitDesk。");
+</script></html>

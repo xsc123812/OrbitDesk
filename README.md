@@ -2,13 +2,15 @@
 
 基于 Conflux 的个人 Windows 协作工作台，移植 CrewVela 群任务的依赖校验和回执机制。[设计、来源与限制](docs/orbitdesk.md)
 
-1. 双击 `Start-OrbitDesk.cmd`，等待浏览器打开 http://127.0.0.1:3217 。关闭服务请在启动窗口按 Ctrl+C。
+1. 双击 `Start-OrbitDesk.cmd`，等待浏览器自动登录。直接输入地址无法建立新会话。关闭服务请在启动窗口按 Ctrl+C。
 2. 新建聊天，选择项目目录，输入 `@codex 阅读当前项目并总结结构`。私聊首次点名后锁定该助手。
 3. 新建群聊，选择工作区，点两次 Codex 或选择多个可用助手，点「只建群」。不触发模型调用。
 4. 在群任务中选负责人、写任务或点模板，加入清单。勾选前置任务再添加下一项。点击「派发」后看群内回复。成功回执仅代表模型返回完成，仍需人工验收。
 5. 默认 Codex、DeepSeek 使用只读沙箱。需要编辑可信工作区时，停服后运行 `Start-OrbitDesk.cmd write`。其他适配器和内置终端独立管理权限。
 
 重新构建使用 Node.js 24 x64 和 npm 11，运行 `npm ci`、`npm run build`，再运行 `node scripts/orbit-smoke.mjs`。本机已有依赖与构建产物。SQLite、附件、运行路径和依赖未提交到 Git。
+
+升级前请先关闭旧服务。首次访问数据库时会迁移 Provider 密钥。详见[安全改动与升级说明](docs/security-hardening.md)。
 
 ## 群聊快捷点名
 

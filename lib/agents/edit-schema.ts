@@ -12,14 +12,7 @@ const nameSchema = z.string().min(1).max(48);
 const descriptionSchema = z.string().min(1).max(240);
 const systemPromptSchema = z.string().min(1).max(8000);
 
-const absolutePathSchema = z
-  .string()
-  .min(1)
-  .max(1024)
-  .refine(
-    (value) => /^([a-zA-Z]:\\|\/)[^\x00]+$/.test(value),
-    "上传头像必须传绝对路径。"
-  );
+const uploadId=z.string().regex(/^[a-f0-9]{64}$/);
 
 export const agentUpdateSchema = z
   .object({
@@ -36,7 +29,7 @@ export const agentUpdateSchema = z
   .refine((value) => Object.keys(value).length > 0, "至少要改一个字段。")
   .refine(
     (value) => {
-      if (!value.avatarKind || !value.avatarValue) return true;
+      if(!value.avatarKind || !value.avatarValue) return value.avatarKind===undefined && value.avatarValue===undefined;
       if (value.avatarKind === "system") {
         return false;
       }
@@ -44,7 +37,7 @@ export const agentUpdateSchema = z
         return value.avatarValue.length <= 8;
       }
       if (value.avatarKind === "uploaded") {
-        return absolutePathSchema.safeParse(value.avatarValue).success;
+        return uploadId.safeParse(value.avatarValue).success;
       }
       return true;
     },

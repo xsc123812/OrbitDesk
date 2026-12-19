@@ -1,3 +1,6 @@
+import {randomBytes} from "node:crypto";
+const token=randomBytes(32).toString("hex");
+const headers={"Content-Type":"application/json",Authorization:"Bearer "+token};
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {mkdtempSync} from "node:fs";
@@ -11,11 +14,11 @@ const port=33217;
 const base="http://127.0.0.1:"+port+"/api/";
 function launch(){return spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p",String(port)],{
   stdio:["ignore","pipe","inherit"],
-  env:{...process.env,NEXT_TELEMETRY_DISABLED:"1",AGENTHUB_ADAPTER_MODE:"fake",AGENTHUB_DB_PATH:join(dir,"test.sqlite")}
+  env:{...process.env,ORBIT_SESSION:token,NEXT_TELEMETRY_DISABLED:"1",AGENTHUB_ADAPTER_MODE:"fake",AGENTHUB_DB_PATH:join(dir,"test.sqlite")}
 })}
 let child=launch();
 async function request(path,body,status=200){
-  const res=await fetch(base+path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
+  const res=await fetch(base+path,body?{method:"POST",headers,body:JSON.stringify(body)}:{headers});
   const data=await res.json();
   assert.equal(res.status,status,JSON.stringify(data).slice(0,240));
   return data;
@@ -30,6 +33,11 @@ async function ready(){
 try{
   await ready();
   assert.equal((await fetch(base+"board",{headers:{Origin:"https://other.invalid"}})).status,403);
+  assert.equal((await fetch(base+"conversations")).status,401);
+  const session=await fetch(base+"session",{method:"POST",headers});
+  assert.equal(session.status,200);
+  const cookie=session.headers.get("set-cookie").split(";")[0];
+  assert.equal((await fetch(base+"conversations",{headers:{cookie}})).status,200);
   const single=await room("single");
   const direct=await request("messages",{conversationId:single,content:"@codex smoke"},201);
   assert.ok(direct.run.assistantMessageId);

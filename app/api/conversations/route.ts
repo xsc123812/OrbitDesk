@@ -1,3 +1,4 @@
+import {bodyOf,badBody,createRoom} from "@/lib/security/body";
 import { NextResponse } from "next/server";
 import { ApiError, createConversation, listConversations } from "@/lib/conversations/service";
 
@@ -10,10 +11,8 @@ export function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json().catch(() => ({}))) as {
-      mode?: "single" | "group";
-      workspacePath?: string;
-    };
+    const body=await bodyOf(request,createRoom);
+    if(!body) return badBody();
     return NextResponse.json({ conversation: createConversation(body) }, { status: 201 });
   } catch (error) {
     return toErrorResponse(error);

@@ -1,3 +1,4 @@
+import { childEnv } from "@/lib/security/env";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 
 export type ProcessResult = {
@@ -21,7 +22,7 @@ export function runProcess(command: string, args: string[], options: RunProcessO
   return new Promise<ProcessResult>((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: options.cwd,
-      env: options.env ? { ...process.env, ...options.env } : process.env,
+      env: { ...childEnv(), ...options.env },
       detached: process.platform !== "win32",
       shell: options.shell,
       windowsHide: true,

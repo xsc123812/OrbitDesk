@@ -1,3 +1,5 @@
+import {badBody, bodyOf, selectFiles} from "@/lib/security/body";
+import {mimeTypeForPath} from "@/lib/security/mime";
 import fs from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
@@ -12,7 +14,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "当前只实现了 Windows 本机文件选择器。" }, { status: 501 });
     }
 
-    const body = (await request.json().catch(() => ({}))) as { imageOnly?: boolean };
+    const body = await bodyOf(request, selectFiles);
+    if (!body) return badBody();
     const filter = body.imageOnly
       ? "图片文件 (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.svg)|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.svg"
       : "所有文件 (*.*)|*.*";
@@ -66,21 +69,4 @@ function toAttachmentReference(filePath: string): AttachmentReference {
     size: stat.size,
     path: normalized
   };
-}
-
-function mimeTypeForPath(filePath: string) {
-  const extension = path.extname(filePath).toLowerCase();
-  const mimeTypes: Record<string, string> = {
-    ".gif": "image/gif",
-    ".jpeg": "image/jpeg",
-    ".jpg": "image/jpeg",
-    ".md": "text/markdown",
-    ".pdf": "application/pdf",
-    ".png": "image/png",
-    ".svg": "image/svg+xml",
-    ".txt": "text/plain",
-    ".webp": "image/webp"
-  };
-
-  return mimeTypes[extension] ?? "application/octet-stream";
 }

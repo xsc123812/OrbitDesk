@@ -89,14 +89,15 @@ export function resolveInteraction(interactionId: string, decision: InteractionD
     throw new InteractionError("原运行进程已不可恢复，请重新发送这条消息。", 409);
   }
 
-  db.update(agentInteractions)
+  const claimed=db.update(agentInteractions)
     .set({
       status: nextStatus,
       responseJson: JSON.stringify(decision),
       resolvedAt: now
     })
-    .where(eq(agentInteractions.id, interactionId))
+    .where(and(eq(agentInteractions.id, interactionId),eq(agentInteractions.status,"pending")))
     .run();
+  if(!claimed.changes) throw new InteractionError("交互已处理。",409);
   db.update(agentRuns)
     .set({ status: "running", updatedAt: now })
     .where(eq(agentRuns.id, current.runId))
@@ -192,10 +193,10 @@ function expireUnresumableInteraction(row: InteractionRow, now: number) {
   const error = "原运行进程已不可恢复，请重新发送这条消息。";
   const currentMessage = db.select().from(messages).where(eq(messages.id, row.messageId)).get();
 
-  db.update(agentInteractions)
-    .set({ status: "expired", resolvedAt: now })
-    .where(eq(agentInteractions.id, row.id))
-    .run();
+  const expired=db.update(agentInteractions)
+    .set({status:"expired",resolvedAt:now})
+    .where(and(eq(agentInteractions.id,row.id),eq(agentInteractions.status,"pending"))).run();
+  if(!expired.changes) return;
   db.update(messages)
     .set({
       status: "error",

@@ -1,3 +1,4 @@
+import {backgroundFailure} from "@/lib/conversations/failure";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { conversations, messages } from "@/lib/db/schema";
@@ -43,7 +44,7 @@ export function runSkill({
       } else if (result.kind === "cancelled") {
         appendAssistant(conversationId, "Agent Creator 已取消。");
       }
-    });
+    }).catch(()=>backgroundFailure(conversationId,userMessageId));
     return { handled: true as const };
   }
 
@@ -63,7 +64,7 @@ export function runSkill({
       } else if (result.kind === "cancelled") {
         appendAssistant(conversationId, "Skill Creator 已取消。");
       }
-    });
+    }).catch(()=>backgroundFailure(conversationId,userMessageId));
     return { handled: true as const };
   }
 
