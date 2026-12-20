@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Copy, FileText, RotateCcw } from "lucide-react";
+import { Check, Copy, FileText, Loader2, RotateCcw } from "lucide-react";
+import { activityLabel } from "@/lib/conversations/activity";
 import { memo, useEffect, useMemo, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -87,6 +88,8 @@ export const MessageBubble = memo(function MessageBubble({ message, roster, onRe
             <span aria-label="自建 Agent 输出" className="bubble-live-dot" />
           ) : null}
           {message.id.startsWith("orbit-step-") ? <details><summary>分工过程 · {message.status==="running"?"进行中":"查看记录"}</summary><RichText text={message.body} /></details> : <RichText text={message.body} />}
+          {tone !== "user" && message.status === "running" && <RunActivity message={message} />}
+          {tone !== "user" && !message.body.trim() && message.status === "cancelled" && "已停止"}
           {message.attachments?.length ? <AttachmentList attachments={message.attachments} /> : null}
           {message.code ? (
             <pre>
@@ -115,6 +118,24 @@ export const MessageBubble = memo(function MessageBubble({ message, roster, onRe
     </div>
   );
 }, messagePropsEqual);
+
+function RunActivity({ message }: { message: MockMessage }) {
+  const [now, setNow] = useState(Date.now);
+  const [mountedAt] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - (message.startedAt ?? mountedAt)) / 1000));
+  const pending = message.interactions?.find(item => item.status === "pending");
+  return (
+    <div className="run-activity">
+      {!pending && <Loader2 aria-hidden className="spin" size={14} />}
+      <span role="status">{activityLabel(message)}</span>
+      <span>{seconds < 60 ? seconds + " 秒" : Math.floor(seconds / 60) + " 分 " + seconds % 60 + " 秒"}</span>
+    </div>
+  );
+}
 
 function messagePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): boolean {
   return prev.message === next.message && prev.roster === next.roster &&

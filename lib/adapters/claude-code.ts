@@ -1,3 +1,4 @@
+import { toolActivity } from "@/lib/conversations/activity";
 import { childEnv } from "@/lib/security/env";
 import { createSdkMcpServer, query, tool, type CanUseTool, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
@@ -67,10 +68,19 @@ async function* runClaudeCode(params: AdapterRunParams): AsyncIterable<AgentEven
         params.saveExternalSessionId(sessionId, { source: "claude_agent_sdk" });
       }
 
+      if (message.type === "user" && Array.isArray(message.message.content) &&
+          message.message.content.some(block => block.type === "tool_result")) {
+        yield { type: "activity", activity: "reviewing" };
+      }
       const event = eventFromSdkMessage(message);
 
       if (event) {
         yield event;
+      }
+      if (message.type === "assistant") {
+        for (const block of message.message.content) {
+          if (block.type === "tool_use") yield { type: "activity", activity: toolActivity(block.name) };
+        }
       }
     }
 

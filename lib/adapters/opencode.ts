@@ -1,3 +1,4 @@
+import { toolActivity } from "@/lib/conversations/activity";
 import {extractText} from "./opencode-text";
 import { childEnv } from "@/lib/security/env";
 import { existsSync } from "node:fs";
@@ -419,6 +420,13 @@ function eventFromSessionUpdate(update: SessionUpdate): AgentEvent | null {
 
   if (update.sessionUpdate === "tool_call_update" && update.status === "failed") {
     return { type: "message_error", error: `${update.title ?? update.toolCallId} failed.` };
+  }
+
+  if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
+    if (update.status === "completed") return { type: "activity", activity: "reviewing" };
+    if (update.sessionUpdate === "tool_call" || raw.kind) {
+      return { type: "activity", activity: toolActivity(raw.kind) };
+    }
   }
 
   return null;

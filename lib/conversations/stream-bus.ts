@@ -4,6 +4,7 @@ import type { AgentDraft } from "@/lib/skills/agent-creator/types";
 import type { SkillDraft } from "@/lib/skills/skill-creator/types";
 
 export type ConversationStreamEvent =
+  | { type: "message_activity"; messageId: string; activity: import("./activity").Activity }
   | {
       type: "message_replace";
       messageId: string;

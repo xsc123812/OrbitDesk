@@ -10,6 +10,14 @@ import {setTimeout as wait} from "node:timers/promises";
 import {once} from "node:events";
 
 import {advanceDelegation,WorkflowError} from "../lib/orbit/delegation.ts";
+import {commandActivity,activityLabel} from "../lib/conversations/activity.ts";
+const read = {commandActions:[{type:"read"}]};
+assert.equal(commandActivity(read,false),"reading");
+assert.equal(commandActivity({...read,exitCode:0},true),"readComplete");
+assert.equal(commandActivity({...read,exitCode:1},true),"commandFailed");
+assert.equal(commandActivity({commandActions:[{type:"search"}]},false),"searching");
+assert.equal(commandActivity({commandActions:[{type:"read"},{type:"unknown"}]},false),"executing");
+assert.equal(activityLabel({body:"",activity:"reading",interactions:[{kind:"approval",status:"pending"}]}),"等待你批准");
 for(const [phase,marker,max] of [["plan","DELEGATE",120],["work","RESULT",3000],["review","PASS",1200]]){
   for(const char of ["a","😀","𠀀"]){
     for(const n of [max,max+1]){
@@ -55,6 +63,11 @@ try{
   const single=await room("single");
   const direct=await request("messages",{conversationId:single,content:"@codex smoke"},201);
   assert.ok(direct.run.assistantMessageId);
+  const pending = direct.messages.find(m => m.id === direct.run.assistantMessageId);
+  assert.equal(pending.activity, "working");
+  assert.ok(pending.startedAt > 0);
+  assert.equal(pending.body, "");
+  assert.ok(direct.conversation.preview.includes(activityLabel(pending)));
   const group=await room("group");
   const setup=await request("messages",{conversationId:group,content:"/room @codex @codex"},201);
   assert.equal(setup.run,null);

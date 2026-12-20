@@ -33,6 +33,8 @@ export type MockMessage = {
   status?: "running" | "done" | "preview" | "error" | "cancelled";
   time?: string;
   body: string;
+  startedAt?: number;
+  activity?: import("./activity").Activity;
   attachments?: MessageAttachment[];
   artifacts?: ConversationArtifact[];
   interactions?: AgentInteraction[];

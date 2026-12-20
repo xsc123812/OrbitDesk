@@ -17,7 +17,8 @@ import type { AgentAvatarKind, AvailableAgentSummary, SelfBuiltAgentListItem } f
 import type { AdapterAttachment } from "@/lib/adapters/types";
 import type { AgentSummary } from "@/lib/agents/types";
 import type { ConversationMode, ConversationSummary, MockMessage } from "@/lib/conversations/types";
-import { startAgentRun } from "@/lib/conversations/runs";
+import { currentActivity, startAgentRun } from "@/lib/conversations/runs";
+import { activityLabel } from "./activity";
 import { processGroupMessage } from "@/lib/orchestrator/service";
 import { invokeAgentForTask } from "@/lib/orchestrator/invoker";
 import type { OrchestratorTaskRecord } from "@/lib/orchestrator/types";
@@ -390,7 +391,7 @@ export function getConversation(id: string) {
     throw new ApiError("会话不存在。", 404);
   }
 
-  return toConversationSummary(row.conversation, row.agent);
+  return toConversationSummary(row.conversation, row.agent, getLatestMessage(id));
 }
 
 export function updateConversation(id: string, input: UpdateConversationInput) {
@@ -1157,6 +1158,10 @@ function getLatestMessage(conversationId: string) {
 
 function previewFromMessage(message: MessageRow) {
   const authorPrefix = message.role === "user" ? "你" : message.authorName;
+  if (message.status === "running" && message.role !== "user") {
+    return authorPrefix + " · " + activityLabel({ activity: currentActivity(message.id), body: message.content });
+  }
+  if (message.status === "cancelled" && !message.content.trim()) return authorPrefix + " · 已停止";
   const content = message.content.replace(/\s+/g, " ").trim();
   return `${authorPrefix}: ${content || "（空消息）"}`.slice(0, 80);
 }
@@ -1191,6 +1196,7 @@ function toMessage(
       minute: "2-digit"
     }),
     body: message.content,
+    ...(message.status === "running" && { startedAt: message.createdAt, activity: currentActivity(message.id) }),
     attachments: (preloaded?.attachments ?? getMessageAttachments(message.id)).map(toPublicAttachment),
     artifacts: (preloaded?.artifacts ?? getMessageArtifacts(message.id)).map(toConversationArtifact),
     authorConversationAgentId: message.authorConversationAgentId ?? undefined

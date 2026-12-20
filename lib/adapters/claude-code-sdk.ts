@@ -1,3 +1,4 @@
+import { toolActivity } from "@/lib/conversations/activity";
 import {publicDestination} from "@/lib/providers/network";
 import { childEnv } from "@/lib/security/env";
 import { createSdkMcpServer, query, tool, type CanUseTool, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -114,22 +115,27 @@ async function* runClaudeCodeSdk(params: AdapterRunParams): AsyncIterable<AgentE
         });
       }
 
+      if (message.type === "user" && Array.isArray(message.message.content) &&
+          message.message.content.some(block => block.type === "tool_result")) {
+        yield { type: "activity", activity: "reviewing" };
+      }
       const event = eventFromSdkMessage(message, { streamedText });
 
-      if (!event) {
-        continue;
-      }
-
-      if (event.type === "text_delta") {
+      if (event?.type === "text_delta") {
         streamedText = true;
         producedText = true;
       }
 
-      if (event.type === "message_error") {
+      if (event?.type === "message_error") {
         sawError = true;
       }
 
-      yield event;
+      if (event) yield event;
+      if (message.type === "assistant") {
+        for (const block of message.message.content) {
+          if (block.type === "tool_use") yield { type: "activity", activity: toolActivity(block.name) };
+        }
+      }
     }
 
     if (!sawError && !producedText) {

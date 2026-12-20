@@ -60,6 +60,7 @@ export type ArtifactPayload = {
 };
 
 export type AgentEvent =
+  | { type: "activity"; activity: import("@/lib/conversations/activity").Activity }
   | { type: "text_delta"; delta: string }
   | { type: "artifact_created"; artifact: ArtifactPayload }
   | { type: "run_status"; status: string }

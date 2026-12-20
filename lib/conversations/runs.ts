@@ -1,3 +1,4 @@
+import type { Activity } from "./activity";
 import {backgroundFailure} from "./failure";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import fs from "node:fs";
@@ -15,6 +16,13 @@ import type { PendingAgentInteraction } from "@/lib/interactions/types";
 
 const globals = globalThis as typeof globalThis & { orbitActive?: Map<string,AbortController> };
 const activeRuns = globals.orbitActive ??= new Map<string, AbortController>();
+const live = globalThis as typeof globalThis & { orbitActivities?: Map<string, Activity> };
+const activities = live.orbitActivities ??= new Map<string, Activity>();
+
+export function currentActivity(messageId: string) {
+  return activities.get(messageId);
+}
+
 const maxSnapshotFiles = 2500;
 const ignoredArtifactDirs = new Set([
   ".git",
@@ -116,6 +124,7 @@ export function startAgentRun({
       status: "running",
       time: formatMessageTime(now + 1),
       body: initialContent,
+      startedAt: now,
       authorConversationAgentId: conversationAgentId
     }
   });
@@ -200,6 +209,9 @@ async function drainAgentRun({
     const beforeSnapshot = snapshotWorkspace(workspacePath);
     const externalSession = teamPrompt ? undefined : getExternalSession(conversationId, agent.id, agent.platform, conversationAgentId);
 
+    const activity = adapter.platform === "codex" ? "connecting" : "working";
+    activities.set(messageId, activity);
+    publishConversationEvent(conversationId, { type: "message_activity", messageId, activity });
     for await (const event of adapter.run({
       runId,
       conversationId,
@@ -265,6 +277,7 @@ async function drainAgentRun({
       error: error instanceof Error ? error.message : "运行失败。"
     });
   } finally {
+    activities.delete(messageId);
     activeRuns.delete(runId);
   }
 }
@@ -400,7 +413,14 @@ async function handleAgentEvent({
   conversationAgentId?: string;
   orchestratorTaskId?: string;
 }) {
+  if (event.type === "activity") {
+    activities.set(messageId, event.activity);
+    publishConversationEvent(conversationId, { type: "message_activity", messageId, activity: event.activity });
+    return content;
+  }
+
   if (event.type === "text_delta") {
+    if (event.delta.trim()) activities.delete(messageId);
     const nextContent = `${content}${event.delta}`;
     getDb().update(messages).set({ content: nextContent }).where(eq(messages.id, messageId)).run();
     publishConversationEvent(conversationId, {

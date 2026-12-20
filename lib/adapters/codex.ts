@@ -1,3 +1,4 @@
+import { commandActivity, toolActivity, type Activity } from "@/lib/conversations/activity";
 import { childEnv } from "@/lib/security/env";
 import { formatAttachmentContext, type AgentAdapter, type AgentEvent, type AdapterRunParams } from "@/lib/adapters/types";
 import { JsonRpcProcessClient, type JsonRpcMessage, isJsonRpcRequest } from "@/lib/adapters/json-rpc-process";
@@ -79,6 +80,9 @@ async function* runCodex(params: AdapterRunParams): AsyncIterable<AgentEvent> {
       client,
       message,
       params,
+      pushActivity(activity) {
+        queue.push({ type: "activity", activity });
+      },
       pushText(delta) {
         emittedText = `${emittedText}${delta}`;
         queue.push({ type: "text_delta", delta });
@@ -135,6 +139,7 @@ async function* runCodex(params: AdapterRunParams): AsyncIterable<AgentEvent> {
       })
     );
     const turn = asRecord(turnStart.turn);
+    yield { type: "activity", activity: "working" };
 
     if (turn.status === "completed") {
       completed = true;
@@ -193,6 +198,7 @@ async function handleCodexMessage({
   client,
   message,
   params,
+  pushActivity,
   pushText,
   getEmittedText,
   markCompleted,
@@ -201,6 +207,7 @@ async function handleCodexMessage({
   client: JsonRpcProcessClient;
   message: JsonRpcMessage;
   params: AdapterRunParams;
+  pushActivity(activity: Activity): void;
   pushText(delta: string): void;
   getEmittedText(): string;
   markCompleted(): void;
@@ -216,6 +223,18 @@ async function handleCodexMessage({
   }
 
   const paramsRecord = asRecord(message.params);
+
+  if (message.method === "item/started" || message.method === "item/completed") {
+    const item = asRecord(paramsRecord.item);
+    const kind = item.type;
+    if (kind === "commandExecution") {
+      pushActivity(commandActivity(item, message.method === "item/completed"));
+    } else if (kind === "reasoning" || kind === "plan") {
+      if (message.method === "item/started") pushActivity("planning");
+    } else if (kind === "mcpToolCall" || toolActivity(kind) !== "tool") {
+      pushActivity(message.method === "item/started" ? toolActivity(kind) : "reviewing");
+    }
+  }
 
   if (message.method === "item/agentMessage/delta") {
     const delta = paramsRecord.delta;

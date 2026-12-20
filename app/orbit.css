@@ -48,6 +48,10 @@
 .orbit-progress b[data-state=running] {color:#1669bc}
 .orbit-progress b[data-state=error] {color:var(--red)}
 .orbit-progress p {color:var(--text-1);font-weight:400;margin:5px 0}
+.run-activity {display:flex;align-items:center;gap:7px;font-size:13px;line-height:1.7;color:var(--text-2)}
+.run-activity svg {color:var(--primary)}
+.run-activity span:last-child {font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce) {.run-activity .spin {animation:none}}
 .composer-shell {box-shadow:0 4px 16px #1539400d}
 .composer-shell:has(.quick-mentions) textarea {min-height:48px;padding:5px}
 .composer-shell:has(.quick-mentions) .workspace-pill {padding:5px 10px;flex-basis:auto;border-radius:10px}

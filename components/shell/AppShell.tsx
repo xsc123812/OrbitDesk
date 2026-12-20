@@ -3,6 +3,7 @@ import {saveWithConfirmation} from "@/components/confirmExecutor";
 
 import { useRef, useEffect, useState } from "react";
 import { OrbitPanel } from "./OrbitPanel";
+import { activityLabel } from "@/lib/conversations/activity";
 import { Composer } from "@/components/chat/Composer";
 import { MessageStream } from "@/components/chat/MessageStream";
 import { ContextPanel } from "@/components/context/ContextPanel";
@@ -73,6 +74,16 @@ export function AppShell() {
     conversations.find((conversation) => conversation.id === activeConversationId) ?? null;
   const isActiveConversationRunning = activeConversation?.status === "running";
   const messagesWithInteractions = attachInteractions(messages, pendingInteractions);
+  const runningMessage = messagesWithInteractions.findLast(m => m.status === "running" && m.tone !== "user");
+  // Keep the finished reply visible while the conversation list refreshes.
+  const latest = messagesWithInteractions.at(-1);
+  const previewMessage = runningMessage ?? (latest?.tone === "agent" ? latest : undefined);
+  const previewOwner = roster.find(member => member.id === previewMessage?.authorConversationAgentId);
+  const previewName = previewOwner?.displayName ?? previewOwner?.alias ?? previewMessage?.author;
+  const previewText = previewMessage?.status === "running"
+    ? activityLabel(previewMessage)
+    : previewMessage?.body.trim().replace(/\s+/g, " ").slice(0, 80)
+      || (previewMessage?.status === "cancelled" ? "已停止" : undefined);
   const isNewConversation =
     view === "new-single" || view === "new-group" || (!isGroup && !activeConversation?.lockedAgent && messages.length === 0);
 
@@ -140,6 +151,15 @@ export function AppShell() {
       );
     });
 
+    events.addEventListener("message_activity", (event) => {
+      const payload = JSON.parse((event as MessageEvent).data) as ConversationStreamEvent;
+      if (payload.type !== "message_activity") return;
+      setMessages((current) => current.map((message) =>
+        message.id === payload.messageId && message.status === "running"
+          ? { ...message, activity: payload.activity } : message
+      ));
+    });
+
     events.addEventListener("message_delta", (event) => {
       const payload = JSON.parse((event as MessageEvent).data) as ConversationStreamEvent;
 
@@ -149,7 +169,7 @@ export function AppShell() {
 
       setMessages((current) =>
         current.map((message) =>
-          message.id === payload.messageId ? { ...message, body: `${message.body}${payload.delta}` } : message
+          message.id === payload.messageId ? { ...message, activity: payload.delta.trim() ? undefined : message.activity, body: `${message.body}${payload.delta}` } : message
         )
       );
     });
@@ -903,7 +923,9 @@ export function AppShell() {
       <ConversationSidebar
         activeConversationId={activeConversationId}
         activeView={view}
-        conversations={conversations}
+        conversations={previewText ? conversations.map(c => c.id === activeConversationId
+          ? { ...c, preview: previewName + " · " + previewText }
+          : c) : conversations}
         onArchiveConversation={archiveConversation}
         onCreateSingle={createSingleConversation}
         onDeleteConversation={deleteConversation}
